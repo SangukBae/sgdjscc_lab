@@ -218,8 +218,9 @@ class TestRunWanBackendReferenceWiring:
     """Wan (diffusers.WanImageToVideoPipeline) genuinely supports the fuller
     LGVSC segment contract SVD cannot: image (start keyframe) + last_image
     (end keyframe, when present — real bidirectional conditioning) + prompt
-    (caption — real text conditioning). Generic side_infos remain ignored.
-    Only a validated SAVER receiver-ledger condition is consumed.
+    (caption — real text conditioning). Generic temporal side_infos are
+    translated into real Wan text conditioning; validated SAVER receiver-
+    ledger conditions are also consumed.
     """
 
     @staticmethod
@@ -283,7 +284,8 @@ class TestRunWanBackendReferenceWiring:
         # ONE batched pipeline call for the whole segment, not one per frame.
         assert len(calls) == 1
         kw = calls[0]
-        assert kw["prompt"] == "a red car"
+        assert kw["prompt"].startswith("a red car.")
+        assert "moderate semantic change" in kw["prompt"]
         assert "last_image" not in kw
         assert kw["height"] == 16 and kw["width"] == 24
         assert kw["num_inference_steps"] == 8
@@ -304,7 +306,8 @@ class TestRunWanBackendReferenceWiring:
             assert meta["end_keyframe_index"] is None
             assert meta["target_indices"] == [idx]
             assert meta["used_caption"] is True          # a caption was present in the segment
-            assert meta["used_side_info"] is False        # documented limitation — never used
+            assert meta["used_side_info"] is True
+            assert meta["side_info_conditioning"]["max_semantic_magnitude"] == pytest.approx(0.4)
             assert meta["mock"] is False
             assert "not verified" in meta["notes"].lower() or "NOT verified" in meta["notes"]
 
@@ -329,8 +332,8 @@ class TestRunWanBackendReferenceWiring:
 
         result = worker.run_wan_backend(manifest, tmp_path, self._args())
 
-        assert calls[0]["prompt"] == "a road Currently visible entities: red car."
-        assert calls[0]["negative_prompt"] == side_info["negative_prompt"]
+        assert calls[0]["prompt"] == "a road. Currently visible entities: red car"
+        assert calls[0]["negative_prompt"] == "Do not render absent or revoked entities: dog"
         assert all(meta["used_side_info"] for meta in result["metadata"].values())
         assert all("snapshot=aaaaaaaaaaaa" in meta["notes"] for meta in result["metadata"].values())
 
@@ -395,6 +398,32 @@ class TestRunWanBackendReferenceWiring:
         _, manifest = _write_manifest(tmp_path, [3, 6], end_idx=6)
         worker.run_wan_backend(manifest, tmp_path, self._args())
         assert calls[0]["num_frames"] == 9
+
+    def test_dynamic_semantic_adapter_records_variable_latent_shape(self, tmp_path, monkeypatch):
+        calls = []
+        monkeypatch.setitem(sys.modules, "diffusers", self._fake_diffusers_module(calls))
+        _, manifest = _write_manifest(tmp_path, [3, 6], end_idx=6)
+        manifest["dynamic_semantic_adapter"] = {
+            "enabled": True, "temporal_downsample_factor": 4, "min_model_frames": 5,
+        }
+        result = worker.run_wan_backend(manifest, tmp_path, self._args())
+        plan = result["metadata"][3]["dynamic_adapter"]
+        assert calls[0]["num_frames"] == 9
+        assert plan["segment_frames"] == 7
+        assert plan["latent_temporal_dim"] == 3
+        assert plan["alignment_padding_frames"] == 2
+        assert plan["parameters_reused"] is True
+
+    def test_removed_object_becomes_negative_prompt(self, tmp_path, monkeypatch):
+        calls = []
+        monkeypatch.setitem(sys.modules, "diffusers", self._fake_diffusers_module(calls))
+        side = {"delta": {"removed_objects": ["dog"], "new_objects": ["car"],
+                          "magnitude": 0.5, "scene_changed": False}}
+        _, manifest = _write_manifest(tmp_path, [1], side_infos=[side])
+        result = worker.run_wan_backend(manifest, tmp_path, self._args())
+        assert "newly appearing entities: car" in calls[0]["prompt"]
+        assert "disappeared entities: dog" in calls[0]["negative_prompt"]
+        assert result["metadata"][1]["used_side_info"] is True
 
     def test_single_target_still_requests_minimum_valid_length(self, tmp_path, monkeypatch):
         calls = []

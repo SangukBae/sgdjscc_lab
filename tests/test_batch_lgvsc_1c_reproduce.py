@@ -409,7 +409,10 @@ class TestPsssSkemModeConfigs:
         assert c1c["video_generator"]["worker"] == source["video_generator"]["worker"]
         assert c1c["video_generator"]["conditioning_mode"] == "bidirectional"
         assert c1c["keyframe"]["selector"] == "psss"
-        assert c1c["keyframe"]["psss"]["backend"] == "real"
+        assert c1c["keyframe"]["psss"]["backend"] == "internvl_pair"
+        assert c1c["keyframe"]["force_terminal_keyframe"] is True
+        assert c1c["video_generator"]["dynamic_semantic_adapter"]["enabled"] is True
+        assert c1c["video_generator"]["bidirectional_missing_end_policy"] == "error"
 
     def test_mock_and_proxy_psss_modes_use_mock_decoder_and_their_named_backend(self):
         for mode, expected_backend in (
@@ -424,7 +427,8 @@ class TestPsssSkemModeConfigs:
     def test_selector_family_mapping_covers_new_modes(self):
         for mode in ("wan_skim_sfa", "skim_sfa_fixed"):
             assert driver._SKIM_SKEM_FAMILY[mode] == "skim_sfa"
-        for mode in ("wan_skem_dsa", "skem_dsa_psss", "skem_dsa_mock_psss", "skem_dsa_proxy_psss"):
+        assert driver._SKIM_SKEM_FAMILY["wan_skem_dsa"] == "legacy_bidirectional_approx"
+        for mode in ("skem_dsa_psss", "skem_dsa_mock_psss", "skem_dsa_proxy_psss"):
             assert driver._SKIM_SKEM_FAMILY[mode] == "skem_dsa"
 
 

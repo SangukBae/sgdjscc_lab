@@ -19,6 +19,9 @@ scene_change:
 # ── Keyframe extraction ───────────────────────────────────────────────────────
 keyframe:
   max_gop: 12                          # force a refresh keyframe every N frames
+  # LGVSC defines K_(N+1)=F: the transmitted final frame is the endpoint of
+  # the last semantic segment. Opt-in only; the legacy GOP layout is unchanged.
+  force_terminal_keyframe: false
 
   # ── Keyframe SELECTOR (PSSS/SKEM readiness step) ─────────────────────────
   # "fixed" (default) = the scene_change/max_gop extractor above, completely
@@ -49,7 +52,10 @@ keyframe:
                                        # yes/no token-probability mechanism) | "real"
                                        # (an actual MLLM/causal-LM's P(Yes)/P(No) next-
                                        # token probabilities — see psss.py's module
-                                       # docstring). Only "real" is genuine PSSS.
+                                       # docstring) | "internvl_pair" (paper-oriented:
+                                       # both images captioned in one InternVL call, then
+                                       # P(Yes)/P(No) from that model's language tower).
+                                       # Only "real"/"internvl_pair" are genuine PSSS.
     threshold: 0.35                    # eta_th (paper's SKEM+DSA experimental value) —
                                        # new keyframe when S_rel > threshold
     semantic_focus: "the main subject and action"   # PSSS prompt's <Semantic Focus>
@@ -71,6 +77,8 @@ keyframe:
                                        # requires running without --no-models) | "mock"
                                        # (deterministic frame-statistics placeholder, no
                                        # real captioning at all — structural tests only)
+    release_backend_after_extract: false  # set true for heavyweight pair backends before
+                                          # launching the external video generator
     use_scene_detector: false          # when true, PsssKeyframeSelector also forces a
                                        # keyframe at every real scene_detector-detected
                                        # boundary (in addition to PSSS/max_segment_length),
@@ -87,6 +95,12 @@ keyframe:
                                        # transformers.AutoModelForCausalLM/AutoTokenizer
       device: cpu
       dtype: fp32
+    internvl_pair:
+      model_id: OpenGVLab/InternVL2-8B
+      device: cuda:0
+      dtype: bf16
+      input_size: 448
+      max_new_tokens: 256
 
 # ── Temporal pipeline ─────────────────────────────────────────────────────────
 temporal:
@@ -235,9 +249,19 @@ video_generator:
   save_generated_frames: true           # write generate-decision frames to generated_frames_dir
   generated_frames_dir: "${sgdjscc:run}/generated_frames"
 
+  # LGVSC Dynamic Semantic Adapter: choose a segment-specific temporal VAE
+  # latent dimension while reusing one model's parameters. The Wan worker
+  # records the exact source/model/latent lengths and padding in metadata.
+  # Disabled by default to preserve legacy external-worker behavior.
+  dynamic_semantic_adapter:
+    enabled: false
+    temporal_downsample_factor: 4
+    min_model_frames: 5
+
   # ── Bidirectional conditioning (ETRI 4차) ────────────────────────────────────
   # Applies only when conditioning_mode: bidirectional. A GOP's "end" keyframe
-  # is the NEXT GOP's keyframe; the last GOP in a sequence has none.
+  # is the NEXT GOP's keyframe; the last GOP has none unless
+  # keyframe.force_terminal_keyframe closes it with the final source frame.
   bidirectional_missing_end_policy: error   # "error" (raise, default) | "fallback_start_only"
                                             # (degrade that frame to a start-keyframe copy instead)
 

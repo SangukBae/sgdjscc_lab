@@ -214,9 +214,13 @@ class GenerationMetadata:
     # ETRI 4차 bidirectional fields — None for start-only (3차) results.
     end_keyframe_index: Optional[int] = None
     relative_position: Optional[float] = None
+    # Opt-in LGVSC-faithful provenance. Omitted from serialised legacy results
+    # when disabled so existing baseline artifacts retain their schema.
+    dynamic_adapter: Optional[Dict] = None
+    side_info_conditioning: Optional[Dict] = None
 
     def to_dict(self) -> Dict:
-        return {
+        value = {
             "backend": self.backend,
             "conditioning_mode": self.conditioning_mode,
             "source_keyframe_index": self.source_keyframe_index,
@@ -228,6 +232,11 @@ class GenerationMetadata:
             "mock": self.mock,
             "notes": self.notes,
         }
+        if self.dynamic_adapter is not None:
+            value["dynamic_adapter"] = dict(self.dynamic_adapter)
+        if self.side_info_conditioning is not None:
+            value["side_info_conditioning"] = dict(self.side_info_conditioning)
+        return value
 
 
 @dataclass
@@ -820,6 +829,11 @@ def _metadata_from_dict(d: Dict) -> GenerationMetadata:
         notes=str(d.get("notes", "")),
         end_keyframe_index=(int(end_kf) if end_kf is not None else None),
         relative_position=(float(rel_pos) if rel_pos is not None else None),
+        dynamic_adapter=(dict(d["dynamic_adapter"]) if d.get("dynamic_adapter") is not None else None),
+        side_info_conditioning=(
+            dict(d["side_info_conditioning"])
+            if d.get("side_info_conditioning") is not None else None
+        ),
     )
 
 
@@ -919,6 +933,7 @@ class ExternalSegmentWorkerGenerator(VideoGenerator):
         work_dir: Optional[str] = None,
         cleanup_on_success: bool = True,
         extra_env: Optional[Dict[str, str]] = None,
+        dynamic_semantic_adapter: Optional[Dict] = None,
     ) -> None:
         if not python_bin:
             raise ValueError(
@@ -943,6 +958,7 @@ class ExternalSegmentWorkerGenerator(VideoGenerator):
         self.work_dir = work_dir
         self.cleanup_on_success = bool(cleanup_on_success)
         self.extra_env = extra_env
+        self.dynamic_semantic_adapter = dict(dynamic_semantic_adapter or {})
 
     def generate(self, request: GenerationRequest) -> GenerationResult:
         raise NotImplementedError(
@@ -1037,6 +1053,10 @@ class ExternalSegmentWorkerGenerator(VideoGenerator):
                 "width": self.width if self.width is not None else shape[-1],
             },
         }
+        if bool(self.dynamic_semantic_adapter.get("enabled", False)):
+            manifest["dynamic_semantic_adapter"] = _json_safe(
+                self.dynamic_semantic_adapter
+            )
         manifest_path = work_dir / "manifest.json"
         try:
             manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -1232,6 +1252,10 @@ def _build_external_segment_worker_generator(cfg) -> "ExternalSegmentWorkerGener
         OmegaConf.to_container(extra_env_cfg, resolve=True)
         if extra_env_cfg is not None else None
     )
+    dsa_cfg = OmegaConf.select(cfg, "video_generator.dynamic_semantic_adapter", default=None)
+    dynamic_semantic_adapter = (
+        OmegaConf.to_container(dsa_cfg, resolve=True) if dsa_cfg is not None else None
+    )
     return ExternalSegmentWorkerGenerator(
         python_bin=str(python_bin),
         worker_script=OmegaConf.select(cfg, w + "worker_script", default=None),
@@ -1250,6 +1274,7 @@ def _build_external_segment_worker_generator(cfg) -> "ExternalSegmentWorkerGener
         work_dir=OmegaConf.select(cfg, w + "work_dir", default=None),
         cleanup_on_success=bool(OmegaConf.select(cfg, w + "cleanup_on_success", default=True)),
         extra_env=extra_env,
+        dynamic_semantic_adapter=dynamic_semantic_adapter,
     )
 
 

@@ -11,4 +11,5 @@ temporal_pipeline     – keyframe/inter-frame orchestration + staged denoising
 segment               – GOP/segment records aggregating frame results
                         (generate-branch attachment point, 1차 scope).
 generation            – generation contracts, backends, external worker, factory.
+dynamic_semantic_adapter – variable-length temporal VAE/model shape planning.
 """

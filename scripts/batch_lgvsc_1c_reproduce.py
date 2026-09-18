@@ -56,10 +56,13 @@ the full mapping — the one-line version:
 - ``skem_dsa_psss``   — like wan_skem_dsa, but keyframe SELECTION is REPLACED
                         by `keyframe.selector: psss` (SKEM,
                         src/sgdjscc_lab/video/skem_selector.py) with a REAL
-                        MLLM PSSS backend — genuinely variable-length
-                        segments driven by semantic divergence, not a fixed
-                        interval. The canonical SKEM/DSA side of the
-                        comparison pair; real GPU + real MLLM required.
+                        paired-image InternVL PSSS backend — genuinely
+                        variable-length segments driven by semantic divergence,
+                        not a fixed interval. It also enables terminal-keyframe
+                        closure, explicit VAE temporal-shape DSA planning and
+                        temporal side-info prompt conditioning. The canonical
+                        SKEM/DSA side of the comparison pair; real GPU + real
+                        MLLM required.
 - ``skem_dsa_mock_psss`` / ``skem_dsa_proxy_psss`` — CPU-only diagnostic
                         twins of skem_dsa_psss with a mock/proxy PSSS backend
                         and a mock (bidirectional-interpolation) decoder —
@@ -77,12 +80,11 @@ plus the three skem_dsa_* modes) are what actually distinguish the two
 selectors — skim_sfa_fixed keeps the fixed extractor, the skem_dsa_* modes use
 `video/skem_selector.py::PsssKeyframeSelector`. Only the GENERATE-branch
 decoder conditioning differs between the *_skim_sfa/*_sfa_fixed family (single
-keyframe) and the *_skem_dsa family (two keyframes, when available — see the
-last-open-GOP fallback in each mode's own config header). `side_infos`
-(motion/delta dicts — the closer analog of a real side-info adapter) are
-accepted by the manifest but not folded into Wan/SVD conditioning by any mode
-(see scripts/lgvsc_generate_worker.py::run_wan_backend's docstring) — a
-documented gap, not a silent omission.
+keyframe) and the *_skem_dsa family (two keyframes, when available). Only the
+canonical ``skem_dsa_psss`` profile forces the terminal keyframe and enables
+the explicit temporal-shape DSA plus temporal side-info prompt bridge. The
+historical ``wan_skem_dsa`` name is retained for CLI compatibility but is
+reported as ``legacy_bidirectional_approx`` rather than faithful SKEM+DSA.
 
 Each mode's config (``configs/experiments/lgvsc_1c/etri_lgvsc_1c_<mode>.yaml``) is copied from an
 already real-GPU-verified 1B config — ``wan_skim_sfa`` from
@@ -191,7 +193,11 @@ _MODE_CONFIG = {
 # distinguish a keyframe selector) are simply absent.
 _SKIM_SKEM_FAMILY = {
     "wan_skim_sfa": "skim_sfa", "skim_sfa_fixed": "skim_sfa",
-    "wan_skem_dsa": "skem_dsa", "skem_dsa_psss": "skem_dsa",
+    # Historical name retained for CLI compatibility.  This mode uses the
+    # legacy shared selector and bidirectional Wan approximation, so it must
+    # not be aggregated as the faithful PSSS+explicit-DSA implementation.
+    "wan_skem_dsa": "legacy_bidirectional_approx",
+    "skem_dsa_psss": "skem_dsa",
     "skem_dsa_mock_psss": "skem_dsa", "skem_dsa_proxy_psss": "skem_dsa",
 }
 

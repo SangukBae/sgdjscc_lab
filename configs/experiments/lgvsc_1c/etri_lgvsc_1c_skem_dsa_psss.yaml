@@ -1,6 +1,7 @@
 # configs/experiments/lgvsc_1c/etri_lgvsc_1c_skem_dsa_psss.yaml – 1C LGVSC-reproduction baseline
 # (mode: skem_dsa_psss) — the SKEM+DSA side of the SKIM/SFA vs SKEM/DSA
-# comparison (PSSS/SKEM readiness step). REAL MLLM PSSS + REAL Wan
+# comparison. REAL InternVL multi-image PSSS + explicit variable-length DSA
+# shape planning + temporal-side-information conditioning + REAL Wan
 # bidirectional GPU generation — the most complete comparison line this
 # repository can run, and the most expensive (real MLLM weights + real Wan
 # 14B weights, two separate model loads).
@@ -15,46 +16,23 @@
 #     (0.35, the paper's SKEM+DSA experimental value) — NOT a fixed interval.
 #   - segments are genuinely VARIABLE-length as a result (bounded by
 #     min_segment_length/max_segment_length below, not forced to any single
-#     length) — this is what LGVSC's DSA (dynamic semantic-adapter) is
-#     needed for; the decoder side (Wan bidirectional worker below) already
-#     supports arbitrary segment length per-call (ETRI 1A's segment contract
-#     was never length-fixed to begin with — see
-#     docs/lgvsc_psss_skem_readiness.md).
-#   - the last GOP (no following keyframe) still falls back to the
-#     start-only Wan checkpoint automatically (`bidirectional_missing_end_
-#     policy: fallback_start_only` below, same as wan_skem_dsa) — recorded in
-#     segments.json's `generation.conditioning_mode`.
+#     length). The explicit DSA block maps each length to the smallest valid
+#     Wan VAE temporal latent dimension while reusing the checkpoint weights.
+#   - the last source frame is always transmitted as K_(N+1)=F, so every
+#     non-empty semantic segment has both start and end keyframe conditions.
+#   - pipeline-provided semantic-delta/motion side information is converted into
+#     positive/negative Wan text conditioning instead of being ignored.
 #
-# keyframe.psss.backend: real REQUIRES an actual HF causal-LM/VLM
-# (`keyframe.psss.real.model_id` below) whose tokenizer/model can be loaded
-# via transformers.AutoModelForCausalLM/AutoTokenizer and that exposes
-# next-token logits. The placeholder model_id below (a small instruction-
-# tuned model) is a REASONABLE STARTING POINT, not a validated choice — the
-# paper uses InternVL2-8B for SKEM's captioning+PSSS; swap this to whatever
-# MLLM you have GPU budget for.
-#
-# keyframe.psss.caption_source: captions_file (not "model") — real-GPU batch
-# testing on a single 16GB card showed the combined footprint of JSCC + BLIP2
-# (for model-based PSSS captioning) + Qwen2.5-1.5B-Instruct (PSSS scorer) +
-# diffusion backbone + ControlNet + CLIP already consumes ~13.7GB by itself,
-# before the external Wan worker subprocess even starts — OOMs during the
-# very next allocation (MuGE edge extraction). "model" would additionally
-# require use_text: true (BLIP2 loaded) which is exactly the VRAM the other
-# three modes had to free via use_text: false to fit the Wan worker at all.
-# captions_file reuses the same --captions text already supplied for packet
-# building instead of a live BLIP2 call per PSSS candidate frame — PSSS's own
-# S_rel scoring (the actual "SKEM" mechanism under test) still runs for real
-# against a real MLLM; only the caption INPUT to that scoring is pre-supplied
-# rather than freshly generated. See docs/lgvsc_1c_reproduction_readiness.md.
+# InternVL keyframe selection runs before the SGD-JSCC reconstruction models
+# are loaded, then releases the MLLM before either that stack or the external
+# Wan process claims GPU memory.
 use_text: false
 #
 # LGVSC correspondence and remaining gaps — see
-# docs/lgvsc_psss_skem_readiness.md for the full accounting. Headline: this
-# is the closest this repository gets to LGVSC's SKEM+DSA, but it is still
-# NOT a faithful reproduction — no learned DSA adapter (Wan's own
-# architecture is reused unmodified for both segment lengths), no side-info
-# encoding, PSSS's captioning model may differ from InternVL2-8B, and no
-# quantitative comparison against the paper's own numbers has been run.
+# docs/lgvsc_psss_skem_readiness.md for the full accounting. This is now the
+# paper-oriented implementation profile. It still uses
+# SGD-JSCC rather than NTSCC for keyframes and Wan rather than Open-Sora, and
+# no quantitative comparison against the paper's numbers has been run.
 #
 # Usage (manual, single video — needs a real HF model + real Wan weights;
 # NOT a --no-models-safe smoke test, unlike skem_dsa_mock_psss.yaml):
@@ -75,21 +53,29 @@ use_phase5: false
 
 temporal:
   reuse_threshold: 0.0
+  motion_threshold: 0.0               # compute motion side information for every inter-frame
 
 keyframe:
   selector: psss
+  force_terminal_keyframe: true       # LGVSC K_(N+1)=F endpoint contract
   psss:
-    backend: real
+    backend: internvl_pair
     threshold: 0.35                    # eta_th, paper's SKEM+DSA value
     semantic_focus: "the main subject and action"
     min_segment_length: 2              # ETRI addition — see configs/base/video/default.yaml
     max_segment_length: 12             # ETRI addition — matches the other modes' max_gop
-    caption_source: captions_file       # reuses --captions text; see use_text note above
-                                        # (was "model" — OOM'd real-GPU, see header)
-    real:
-      model_id: "Qwen/Qwen2.5-1.5B-Instruct"   # placeholder — swap for your available MLLM
+    release_backend_after_extract: true
+    internvl_pair:
+      model_id: "OpenGVLab/InternVL2-8B"
+      revision: "6fb9ad6924f69424e57fab2ab061d707688f0296"
       device: cuda:0
       dtype: bf16
+      # InternVL2-8B BF16 alone nearly fills a 16 GB RTX 4080.  Load its
+      # linear layers in int8, finish PSSS selection, then release the model
+      # before the SGD-JSCC/Wan stages claim the GPU.
+      load_in_8bit: true
+      input_size: 448
+      max_new_tokens: 256
 
 keyframe_json: "${sgdjscc:run}/etri_video_eval/manual_lgvsc_1c_skem_dsa_psss/keyframes.json"
 segment_json: "${sgdjscc:run}/etri_video_eval/manual_lgvsc_1c_skem_dsa_psss/segments.json"
@@ -113,11 +99,17 @@ video_generator:
   enabled: true
   backend: external_segment_worker
   conditioning_mode: bidirectional
-  bidirectional_missing_end_policy: fallback_start_only
+  bidirectional_missing_end_policy: error
   generate_delta_min: 0.0
   generate_delta_max: 1.0
+  generate_motion_max: 1.0
   save_generated_frames: true
   generated_frames_dir: "${sgdjscc:run}/etri_video_eval/manual_lgvsc_1c_skem_dsa_psss/generated_frames"
+
+  dynamic_semantic_adapter:
+    enabled: true
+    temporal_downsample_factor: 4
+    min_model_frames: 5
 
   worker:
     python_bin: "${oc.env:SGDJSCC_LGVSC_WORKER_PYTHON,python}"

@@ -795,6 +795,22 @@ class TestExternalSegmentWorkerGeneratorRoundTrip:
         assert manifest["fps"] == pytest.approx(29.97)
         assert manifest["run_config"]["seed"] == 4242
 
+    def test_dynamic_semantic_adapter_config_forwarded_when_enabled(self, tmp_path):
+        from sgdjscc_lab.video.video_generator import ExternalSegmentWorkerGenerator
+
+        req = _worker_request([1], fps=24.0)
+        gen = ExternalSegmentWorkerGenerator(
+            python_bin=sys.executable, backend="mock", work_dir=str(tmp_path),
+            cleanup_on_success=False,
+            dynamic_semantic_adapter={
+                "enabled": True, "temporal_downsample_factor": 4, "min_model_frames": 5,
+            },
+        )
+        gen.generate_segment(req)
+        work_dir = next(tmp_path.glob("lgvsc_seg*"))
+        manifest = json.loads((work_dir / "manifest.json").read_text())
+        assert manifest["dynamic_semantic_adapter"]["enabled"] is True
+
     def test_cleanup_on_success_removes_work_dir(self, tmp_path):
         from sgdjscc_lab.video.video_generator import ExternalSegmentWorkerGenerator
         req = _worker_request([1])

@@ -37,11 +37,10 @@ evaluation run:
   The closer match to LGVSC's segment-decoder contract: genuinely conditions
   on the start keyframe (``image``), the end keyframe when present
   (``last_image`` — real bidirectional conditioning), and the caption
-  (``prompt`` — real text conditioning). Generic numeric ``side_infos`` are
-  still ignored. A fail-closed ``saver_receiver_condition_v1`` object compiled
-  from the receiver's delivered-packet ledger is the only accepted exception:
-  its active-state prompt is appended to ``prompt`` and its absent/revoked-state
-  prompt is passed as ``negative_prompt``. Bidirectional (``last_image``)
+  (``prompt`` — real text conditioning). Versioned receiver-ledger state and
+  legacy semantic-delta/motion ``side_infos`` are converted into deterministic
+  positive/negative text conditioning; this is an explicit prompt bridge, not
+  a learned optical-flow or latent adapter. Bidirectional (``last_image``)
   conditioning requires a Wan
   first-last-frame (FLF2V) checkpoint, NOT the plain start-only I2V
   checkpoint — see ``run_wan_backend``'s docstring and
@@ -138,6 +137,13 @@ import traceback
 from pathlib import Path
 from typing import Dict, Optional
 
+# The worker normally runs from a separate model environment. Make the repo's
+# dependency-light shape adapter importable even when the package has not been
+# installed into that environment yet.
+_REPO_SRC = Path(__file__).resolve().parent.parent / "src"
+if _REPO_SRC.is_dir() and str(_REPO_SRC) not in sys.path:
+    sys.path.insert(0, str(_REPO_SRC))
+
 
 class WorkerBackendUnavailableError(RuntimeError):
     """Raised when a backend's dependency/weights/entrypoint cannot be used —
@@ -200,6 +206,113 @@ def resolve_saver_receiver_condition(side_infos) -> dict:
         "negative_prompt": negative,
         "snapshot_fingerprint": fingerprint,
     }
+
+
+def _semantic_label(value) -> str:
+    """Best-effort compact label for packet object/relation records."""
+
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in ("name", "label", "object", "class", "relation"):
+            if value.get(key):
+                return str(value[key]).strip()
+    return str(value).strip()
+
+
+def resolve_temporal_side_info_conditioning(side_infos) -> dict:
+    """Convert receiver-available temporal deltas into Wan text conditioning.
+
+    Wan's public pipeline has no generic numeric side-information input.  This
+    adapter therefore turns receiver-available semantic delta and motion
+    summaries into concise positive/negative text that is consumed by Wan's
+    text encoder and cross-attention. Unlike the previous path, generic
+    ``side_infos`` now affect the actual model call rather than metadata only.
+    """
+
+    added, removed, relations = set(), set(), set()
+    scene_changed = False
+    semantic_magnitudes = []
+    motion_scores = []
+    consumed_rows = 0
+
+    for raw in side_infos or []:
+        if not isinstance(raw, dict):
+            continue
+        legacy = raw.get("legacy_temporal_side_info", raw)
+        if not isinstance(legacy, dict):
+            continue
+        delta = legacy.get("delta")
+        if isinstance(delta, dict):
+            for value in delta.get("new_objects") or []:
+                label = _semantic_label(value)
+                if label:
+                    added.add(label)
+            for value in delta.get("removed_objects") or []:
+                label = _semantic_label(value)
+                if label:
+                    removed.add(label)
+            for value in delta.get("changed_relations") or []:
+                label = _semantic_label(value)
+                if label:
+                    relations.add(label)
+            scene_changed = scene_changed or bool(delta.get("scene_changed", False))
+            if delta.get("magnitude") is not None:
+                semantic_magnitudes.append(float(delta["magnitude"]))
+            consumed_rows += 1
+        elif isinstance(delta, (int, float)):
+            semantic_magnitudes.append(float(delta))
+            consumed_rows += 1
+
+        motion = legacy.get("motion")
+        if isinstance(motion, dict):
+            for key in ("block_max", "block_mean", "residual_energy"):
+                if motion.get(key) is not None:
+                    motion_scores.append(float(motion[key]))
+            consumed_rows += 1
+        if legacy.get("motion_score") is not None:
+            motion_scores.append(float(legacy["motion_score"]))
+            consumed_rows += 1
+
+    positive_parts = []
+    negative_parts = []
+    if added:
+        positive_parts.append("Preserve newly appearing entities: " + ", ".join(sorted(added)))
+    if relations:
+        positive_parts.append("Preserve changed interactions: " + ", ".join(sorted(relations)))
+    if scene_changed:
+        positive_parts.append("Render the provided scene transition clearly")
+    if semantic_magnitudes:
+        magnitude = max(semantic_magnitudes)
+        level = "strong" if magnitude >= 0.6 else "moderate" if magnitude >= 0.25 else "subtle"
+        positive_parts.append(f"Maintain temporal continuity through {level} semantic change")
+    if motion_scores:
+        motion = max(motion_scores)
+        level = "strong" if motion >= 0.35 else "moderate" if motion >= 0.12 else "subtle"
+        positive_parts.append(f"Maintain smooth {level} motion without flicker or position jumps")
+    if removed:
+        negative_parts.append(
+            "Do not retain disappeared entities: " + ", ".join(sorted(removed))
+        )
+
+    positive = ". ".join(positive_parts)[:2048]
+    negative = ". ".join(negative_parts)[:2048]
+    return {
+        "schema": "lgvsc_temporal_side_info_text_condition_v1",
+        "used": bool(positive or negative),
+        "positive_prompt": positive,
+        "negative_prompt": negative,
+        "consumed_rows": consumed_rows,
+        "new_entities": sorted(added),
+        "removed_entities": sorted(removed),
+        "scene_changed": scene_changed,
+        "max_semantic_magnitude": max(semantic_magnitudes) if semantic_magnitudes else None,
+        "max_motion_score": max(motion_scores) if motion_scores else None,
+    }
+
+
+def _join_prompts(*values: str) -> str:
+    return ". ".join(str(value).strip().rstrip(".") for value in values if str(value or "").strip())
 
 
 # ── manifest / image IO (PIL + numpy only — no torch here on purpose, see
@@ -431,12 +544,10 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
       conditioning; ``used_caption`` reflects whether one was actually found
       and passed).
 
-    Generic ``side_infos`` (semantic-delta/motion dicts) are accepted but not
-    folded into conditioning. Only the versioned
-    ``saver_receiver_condition_v1`` schema is consumed: its receiver-derived
-    active prompt is appended to ``prompt`` and its receiver-derived revoked/
-    absent prompt becomes ``negative_prompt``. This is the prompt-only RSM
-    bridge, not evidence that the trainable SM-DiT adapter works on Wan.
+    Versioned ``saver_receiver_condition_v1`` state and generic legacy
+    semantic-delta/motion ``side_infos`` are folded into deterministic prompt
+    conditioning. This is a prompt-only bridge, not evidence of a learned
+    spatial/temporal adapter or of the trainable SM-DiT path on Wan.
 
     NOT verified against real weights/GPU in every configuration by this
     repo — read docs/lgvsc_1b_worker_readiness.md before trusting this path
@@ -629,10 +740,16 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
     caption_prompt = next((c for c in captions if c), None)
     used_caption = caption_prompt is not None
     saver_condition = resolve_saver_receiver_condition(side_infos)
-    prompt_parts = [value for value in (caption_prompt, saver_condition["positive_prompt"]) if value]
-    prompt = " ".join(prompt_parts)
-    negative_prompt = saver_condition["negative_prompt"]
-    used_side_info = saver_condition["used"]
+    temporal_condition = resolve_temporal_side_info_conditioning(side_infos)
+    prompt = _join_prompts(
+        caption_prompt,
+        temporal_condition["positive_prompt"],
+        saver_condition["positive_prompt"],
+    )
+    negative_prompt = _join_prompts(
+        temporal_condition["negative_prompt"], saver_condition["negative_prompt"],
+    )
+    used_side_info = bool(saver_condition["used"] or temporal_condition["used"])
 
     conditioning_mode = "start_only"
     end_keyframe_index_raw = manifest.get("end_keyframe_index")
@@ -651,13 +768,19 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
     span_end = bidirectional_end if bidirectional_end is not None else end_frame_index
     span_end = max([span_end, start_frame_index] + target_indices)
     n_requested = max(span_end - start_frame_index + 1, 1)
-    # Wan's temporal VAE compresses (num_frames - 1) by 4x internally — valid
-    # frame counts satisfy (num_frames - 1) % 4 == 0. Round the request up to
-    # the nearest valid count (and at least 5) so a short smoke test doesn't
-    # get silently rejected/mis-shaped by the pipeline.
-    remainder = (n_requested - 1) % 4
-    n_frames = n_requested if remainder == 0 else n_requested + (4 - remainder)
-    n_frames = max(n_frames, 5)
+    dsa_plan = None
+    dsa_cfg = manifest.get("dynamic_semantic_adapter")
+    if isinstance(dsa_cfg, dict) and bool(dsa_cfg.get("enabled", False)):
+        from sgdjscc_lab.video.dynamic_semantic_adapter import build_dynamic_semantic_adapter
+
+        dsa_plan = build_dynamic_semantic_adapter(dsa_cfg).plan(n_requested)
+        n_frames = dsa_plan.model_num_frames
+    else:
+        # Legacy backend-local alignment, retained for configs that do not opt
+        # into the explicit LGVSC DSA contract.
+        remainder = (n_requested - 1) % 4
+        n_frames = n_requested if remainder == 0 else n_requested + (4 - remainder)
+        n_frames = max(n_frames, 5)
 
     def _clip_position(target_index: int) -> int:
         """Map an absolute target frame index to its position within the
@@ -666,6 +789,10 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
         non-contiguous target set like [1, 5, 8] must land on the clip
         frames at those relative offsets, not on generated[0]/[1]/[2]."""
         offset = target_index - start_frame_index
+        if dsa_plan is not None:
+            return dsa_plan.map_target_offset(
+                offset, bidirectional=(bidirectional_end is not None),
+            )
         if bidirectional_end is not None and bidirectional_end > start_frame_index:
             # Rescale into the (possibly-padded) generated clip so the
             # fraction of the way from start to end keyframe is preserved
@@ -722,10 +849,23 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
         if used_caption else ", no caption available"
     )
     notes_saver = ""
-    if used_side_info:
+    if saver_condition["used"]:
         notes_saver = (
             ", SAVER receiver state used for positive/negative prompt conditioning "
             f"(snapshot={saver_condition['snapshot_fingerprint'][:12]})"
+        )
+    notes_temporal = ""
+    if temporal_condition["used"]:
+        notes_temporal = (
+            ", receiver-available temporal side information consumed through Wan text "
+            f"conditioning ({temporal_condition['schema']})"
+        )
+    notes_dsa = ""
+    if dsa_plan is not None:
+        notes_dsa = (
+            ", dynamic semantic adapter selected temporal latent dimension "
+            f"{dsa_plan.latent_temporal_dim} and num_frames={dsa_plan.model_num_frames} "
+            f"for source span={dsa_plan.segment_frames} with shared parameters"
         )
     notes_placement = f", device_map={device_map}" if device_map is not None else ""
 
@@ -746,7 +886,7 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
             if bidirectional_end is not None and bidirectional_end > start_frame_index
             else None
         )
-        metadata[idx] = {
+        frame_metadata = {
             "backend": f"external_segment_worker:wan:{model_id}",
             "conditioning_mode": conditioning_mode,
             "source_keyframe_index": int(manifest["start_keyframe_index"]),
@@ -758,17 +898,21 @@ def run_wan_backend(manifest: dict, manifest_dir: Path, args: argparse.Namespace
             "mock": False,
             "notes": (
                 f"diffusers WanImageToVideoPipeline — {notes_conditioning}{notes_caption}"
-                f"{notes_saver}{notes_placement}. "
+                f"{notes_saver}{notes_temporal}{notes_dsa}{notes_placement}. "
                 f"Generated an internal {n_frames}-frame Wan clip (segment span "
                 f"[{start_frame_index}, {span_end}]) and mapped target index {idx} "
                 f"(segment offset {idx - start_frame_index}) to clip position "
                 f"{pos}/{n_frames - 1} by its actual temporal position, not its "
-                "position in target_indices. Generic side_infos are ignored; only a "
-                "validated receiver-ledger SAVER condition is consumed. Reference "
+                "position in target_indices. Reference "
                 "wiring, NOT verified against real GPU output by this repo in every "
                 "configuration — see docs/lgvsc_1b_worker_readiness.md."
             ),
         }
+        if dsa_plan is not None:
+            frame_metadata["dynamic_adapter"] = dsa_plan.to_dict()
+        if temporal_condition["used"]:
+            frame_metadata["side_info_conditioning"] = temporal_condition
+        metadata[idx] = frame_metadata
     # Report the checkpoint ACTUALLY loaded (may differ from args.model_id —
     # see the per-segment selection above) so main()'s result.json envelope
     # doesn't echo a stale/wrong model_id for bidirectional segments.

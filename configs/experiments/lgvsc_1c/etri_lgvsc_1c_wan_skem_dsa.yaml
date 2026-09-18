@@ -13,22 +13,19 @@
 # file's `video_generator.worker` block matches that source file's, so they
 # cannot silently drift apart.
 #
-# LGVSC correspondence ("nearest reproducible", NOT faithful reproduction):
-# start+end keyframe + caption conditioning corresponds to LGVSC's **DSA
-# (Dual-side/end Adapter)** side of `SKEM+DSA` — two reference keyframes
-# (segment start and end) + semantic text jointly condition the segment
-# generator. The **SKEM** half (semantic/PSSS-based keyframe selection,
+# LGVSC correspondence (legacy nearest baseline, NOT faithful reproduction):
+# start+end keyframe + caption conditioning is a **bidirectional-conditioning
+# approximation**, not LGVSC's Dynamic Semantic Adapter (DSA). The **SKEM**
+# half (semantic/PSSS-based keyframe selection,
 # choosing keyframes by meaning-change rather than a fixed frame interval) is
 # **NOT separately implemented** in this repository — every 1C mode,
 # including this one, uses the SAME keyframe extraction
 # (`keyframe.max_gop` + scene-change detector in `configs/base/video/default.yaml`)
 # as wan_skim_sfa. Do not read "wan_skem_dsa" as "this run used LGVSC's SKEM
-# keyframe selector" — it did not; only the DSA-style dual-keyframe decoder
-# conditioning is genuinely reproduced here. `side_infos` (motion/delta
-# dicts, closer to what a real PSSS/side-info adapter would consume) are
-# accepted by the manifest but NOT folded into conditioning (documented
-# limitation, see lgvsc_generate_worker.py::run_wan_backend) — this is the
-# "no PSSS/side-info adapter" gap the user's brief calls out. See
+# keyframe selector" — it did not. The shared Wan worker now converts
+# `side_infos` motion/delta summaries into prompt conditioning, but this mode
+# still lacks explicit DSA temporal-shape provenance and a forced terminal
+# keyframe. It remains the nearest legacy role mapping. See
 # docs/lgvsc_1c_reproduction_readiness.md before citing this as more than an
 # approximation.
 #
