@@ -10,9 +10,10 @@ adds the missing paired-frame evidence for completed batch runs:
 * separate aggregates for all reconstructed frames and generated-only frames
 
 It accepts either one run directory or a batch root containing mode/video run
-directories.  Source frames are discovered below ``extracted_frames/`` and
-matched by the numeric suffix in ``frame_XXXXX.png``, ``recon_XXXXX.png``, and
-``generated_XXXXX.png``.
+directories.  Source frames are discovered below either the batch layout's
+``extracted_frames/`` or the single-video evaluator's ``_extracted/`` directory
+and matched by the numeric suffix in ``frame_XXXXX.png``, ``recon_XXXXX.png``,
+and ``generated_XXXXX.png``.
 """
 
 from __future__ import annotations
@@ -55,9 +56,11 @@ def discover_run_dirs(root: Path) -> List[Path]:
 
 
 def _source_index(run_dir: Path) -> Dict[int, Path]:
-    extracted = run_dir / "extracted_frames"
-    if not extracted.is_dir():
-        raise FileNotFoundError(f"Missing extracted_frames/: {run_dir}")
+    candidates = (run_dir / "extracted_frames", run_dir / "_extracted")
+    extracted = next((path for path in candidates if path.is_dir()), None)
+    if extracted is None:
+        expected = ", ".join(path.name + "/" for path in candidates)
+        raise FileNotFoundError(f"Missing source-frame directory ({expected}): {run_dir}")
     files = sorted(extracted.rglob("frame_*.png"))
     if not files:
         raise FileNotFoundError(f"No frame_*.png under {extracted}")

@@ -212,6 +212,22 @@ class TestFragmentComposition:
         cfg = load_config(legacy_path)
         assert cfg is not None
 
+    def test_lgvsc_rtx4080_hq_profile_is_self_contained_and_uses_stable_dsa_floor(self):
+        cfg = load_config(
+            "configs/experiments/lgvsc_1c/"
+            "etri_lgvsc_1c_skem_dsa_psss_rtx4080_hq.yaml"
+        )
+
+        assert cfg.diffusion_step == 50
+        assert cfg.keyframe.psss.backend == "internvl_pair"
+        assert cfg.keyframe.force_terminal_keyframe is True
+        assert cfg.video_generator.conditioning_mode == "bidirectional"
+        assert cfg.video_generator.dynamic_semantic_adapter.enabled is True
+        assert cfg.video_generator.dynamic_semantic_adapter.min_model_frames == 13
+        assert cfg.video_generator.worker.height == 256
+        assert cfg.video_generator.worker.width == 512
+        assert cfg.video_generator.worker.num_inference_steps == 50
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # digital_packet channel presets — regression for a broken _defaults_ path
