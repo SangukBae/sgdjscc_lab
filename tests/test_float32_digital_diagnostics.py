@@ -876,11 +876,31 @@ class TestThreeGpuServerDriver:
         assert "resume requires the original execution_plan.json" in result.stderr
 
 
-@pytest.mark.skipif(
-    not (_REPO_ROOT / "data" / "etri_video_eval" / "manifest.csv").exists(),
-    reason="ETRI dataset manifest not present in this environment",
-)
 class TestCli:
+    @pytest.fixture(autouse=True)
+    def synthetic_dataset(self, tmp_path, monkeypatch):
+        """Exercise the real CLI without a workstation's private ETRI videos."""
+        self.dataset_root = tmp_path / "synthetic_dataset"
+        processed = self.dataset_root / "processed"
+        processed.mkdir(parents=True)
+        subprocess.run([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=256x256:rate=10",
+            "-frames:v", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            str(processed / "01_person_walk.mp4"),
+        ], check=True, capture_output=True, timeout=30)
+        (self.dataset_root / "manifest.csv").write_text(
+            "id,name,processed_file\n01,synthetic_test_pattern,processed/01_person_walk.mp4\n",
+            encoding="utf-8",
+        )
+        original_run_cli = _run_cli
+
+        def run_with_fixture(args, **kwargs):
+            return original_run_cli(
+                [*args, "--dataset-root", str(self.dataset_root)], **kwargs,
+            )
+
+        monkeypatch.setattr(sys.modules[__name__], "_run_cli", run_with_fixture)
+
     def test_dry_run_prints_plan_and_touches_nothing(self, tmp_path):
         out_root = tmp_path / "dryrun"
         result = _run_cli([
@@ -1063,6 +1083,7 @@ class TestCli:
 
         out_root = tmp_path / "run_stale_verdict"
         args = [
+            "--dataset-root", str(self.dataset_root),
             "--output-root", str(out_root), "--video-ids", "01_person_walk", "--frames", "0",
             "--no-models", "--device", "cpu", "--no-lpips",
             "--ablations", "baseline,diffusion_bypass_vae_direct",
@@ -1162,6 +1183,7 @@ class TestCli:
 
         out_root = tmp_path / "run_failures"
         rc = cli_mod.run([
+            "--dataset-root", str(self.dataset_root),
             "--output-root", str(out_root), "--video-ids", "01_person_walk", "--frames", "0",
             "--no-models", "--device", "cpu", "--no-lpips",
         ])

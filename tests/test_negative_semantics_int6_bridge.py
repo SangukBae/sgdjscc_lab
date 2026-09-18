@@ -673,10 +673,37 @@ def test_verify_critical_files_tracked_at_head_rejects_missing_file(tmp_path):
         module.verify_critical_files_tracked_at_head(tmp_path, ["missing.py"])
 
 
-@pytest.mark.skipif(not V1_1_RUN.is_dir(), reason="frozen G1 v1.1 run_root is not present on this machine")
-def test_incompatible_resume_does_not_touch_existing_preflight_or_reuse_metadata(tmp_path):
+@pytest.fixture
+def write_order_fixture(tmp_path, monkeypatch):
+    """Isolate write ordering from archived G0/G1 data and GPU preflight."""
     module = _load_script("run_negative_semantics_int6_bridge.py")
     g1 = module._load_g1_support()
+    dataset = tmp_path / "fixture_dataset"
+    dataset.mkdir()
+    (dataset / "ground_truth_index.json").write_text(json.dumps({"videos": {"fixture": {}}}))
+    (dataset / "preparation_manifest.json").write_text("{}\n")
+    protocol = module._load_protocol()
+    protocol["gate"]["smoke_video_id"] = "fixture"
+    protocol["data"]["expected_videos"] = 1
+    calls = []
+    monkeypatch.setattr(module, "G1_DATASET", dataset)
+    monkeypatch.setattr(module, "_load_protocol", lambda: protocol)
+    monkeypatch.setattr(g1, "_require_g0_pass", lambda: calls.append("g0_gate"))
+    monkeypatch.setattr(g1, "_prepare_dataset", lambda: calls.append("dataset_preparation"))
+    monkeypatch.setattr(module, "verify_int4_reuse", lambda *args: {
+        "source_run": "synthetic_fixture",
+        "detection_rows_sha256": "a" * 64,
+        "per_video_metrics_sha256": {},
+        "evaluator_model": {},
+    })
+    yield module, g1
+    assert calls == ["g0_gate", "dataset_preparation"]
+
+
+def test_incompatible_resume_does_not_touch_existing_preflight_or_reuse_metadata(
+    tmp_path, write_order_fixture,
+):
+    module, g1 = write_order_fixture
     run_root = tmp_path / "run_root"
     run_root.mkdir()
     sentinel_run_spec = {"mode": "formal", "seed": 999999999}
@@ -700,10 +727,8 @@ def test_incompatible_resume_does_not_touch_existing_preflight_or_reuse_metadata
     assert json.loads((run_root / "int4_reuse_verification.json").read_text()) == {"sentinel": "reuse"}
 
 
-@pytest.mark.skipif(not V1_1_RUN.is_dir(), reason="frozen G1 v1.1 run_root is not present on this machine")
-def test_preflight_only_is_fully_read_only_even_for_future_formal_root(tmp_path):
-    module = _load_script("run_negative_semantics_int6_bridge.py")
-    g1 = module._load_g1_support()
+def test_preflight_only_is_fully_read_only_even_for_future_formal_root(tmp_path, write_order_fixture):
+    module, g1 = write_order_fixture
     run_root = tmp_path / "run_root"
     run_root.mkdir()
     (run_root / "preflight.json").write_text(json.dumps({"sentinel": "formal preflight, do not touch"}))
