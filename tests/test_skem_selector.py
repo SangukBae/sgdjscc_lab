@@ -101,6 +101,72 @@ class TestVariableLengthKeyframeSelection:
         assert out["keyframes"][0] == 0
         assert len(calls) == 1  # only frame 1 vs keyframe 0 was ever scored
 
+    def test_terminal_frame_is_endpoint_not_extra_segment(self):
+        backend = _ScriptedPsssBackend([-1.0] * 4)
+        sel = PsssKeyframeSelector(
+            caption_fn=_caption_by_index(["x"] * 5), psss_backend=backend,
+            threshold=0.3, force_terminal_keyframe=True,
+        )
+        out = sel.extract([torch.zeros(1) for _ in range(5)])
+        assert out["keyframes"] == [0, 4]
+        assert out["gops"] == [{"keyframe": 0, "inter_frames": [1, 2, 3], "range": [0, 3]}]
+        assert out["frame_roles"][-1] == "keyframe"
+        assert out["terminal_keyframe_index"] == 4
+        assert out["terminal_keyframe_added"] is True
+        assert out["force_reason"]["4"] == "terminal_frame"
+        assert backend._i == 3  # terminal endpoint is not needlessly scored
+
+    def test_image_aware_backend_needs_no_caption_fn_and_is_released(self):
+        calls = []
+
+        class _ImageAwareBackend:
+            backend_kind = "real"
+            backend_name = "image_aware_fake"
+            model_id = "fake"
+
+            def score_frames(self, frame_a, frame_b, semantic_focus):
+                calls.append((frame_a, frame_b, semantic_focus))
+                return PsssScoreResult(
+                    info_a="a", info_b="b", semantic_focus=semantic_focus,
+                    p_yes=0.9, p_no=0.1, p_yes_norm=0.9, p_no_norm=0.1,
+                    s_abs=0.9, s_rel=-0.8, backend=self.backend_name,
+                    backend_kind=self.backend_kind,
+                )
+
+            def release(self):
+                calls.append("released")
+
+        sel = PsssKeyframeSelector(
+            caption_fn=None, psss_backend=_ImageAwareBackend(), threshold=0.3,
+            release_backend_after_extract=True,
+        )
+        out = sel.extract([torch.zeros(1), torch.ones(1)])
+        assert out["keyframes"] == [0]
+        assert len(calls) == 2
+        assert calls[-1] == "released"
+
+    def test_image_aware_backend_is_released_after_failure(self):
+        released = []
+
+        class _FailingImageBackend:
+            backend_kind = "real"
+            backend_name = "failing_image_fake"
+            model_id = "fake"
+
+            def score_frames(self, *args):
+                raise RuntimeError("bad MLLM response")
+
+            def release(self):
+                released.append(True)
+
+        sel = PsssKeyframeSelector(
+            caption_fn=None, psss_backend=_FailingImageBackend(), threshold=0.3,
+            release_backend_after_extract=True,
+        )
+        with pytest.raises(RuntimeError, match="bad MLLM response"):
+            sel.extract([torch.zeros(1), torch.ones(1)])
+        assert released == [True]
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # min/max segment length enforcement
@@ -358,6 +424,17 @@ class TestFixedIntervalKeyframeSelector:
         lengths = [1 + len(g["inter_frames"]) for g in out["gops"]]
         assert lengths == [2, 2, 2]
 
+    def test_terminal_keyframe_follows_n_segments_n_plus_one_keyframes_contract(self):
+        from sgdjscc_lab.video.keyframe_extractor import FixedIntervalKeyframeSelector
+
+        out = FixedIntervalKeyframeSelector(
+            interval=4, force_terminal_keyframe=True,
+        ).extract([torch.zeros(1) for _ in range(10)])
+        assert out["keyframes"] == [0, 4, 8, 9]
+        assert [g["keyframe"] for g in out["gops"]] == [0, 4, 8]
+        assert len(out["gops"]) + 1 == len(out["keyframes"])
+        assert out["gops"][-1]["range"] == [8, 8]
+
 
 class TestFixedCountKeyframeSelector:
     def test_exact_count_for_interval_unrepresentable_pair(self):
@@ -443,6 +520,20 @@ class TestKeyframeExtractorFactory:
         with pytest.raises(ValueError):
             build_keyframe_extractor(OmegaConf.create({}))
 
+    def test_precomputed_extractor_replays_copy_and_validates_frame_count(self):
+        from sgdjscc_lab.video.keyframe_extractor import PrecomputedKeyframeExtractor
+
+        original = {
+            "keyframes": [0, 2], "gops": [{"keyframe": 0, "inter_frames": [1]}],
+            "frame_roles": ["keyframe", "inter", "keyframe"],
+        }
+        extractor = PrecomputedKeyframeExtractor(original, n_frames=3)
+        first = extractor.extract([None, None, None])
+        first["keyframes"].append(99)
+        assert extractor.extract([None, None, None])["keyframes"] == [0, 2]
+        with pytest.raises(ValueError, match="frame count"):
+            extractor.extract([None, None])
+
     def test_psss_selector_built_from_config(self):
         from omegaconf import OmegaConf
         from sgdjscc_lab.video.keyframe_extractor import build_keyframe_extractor
@@ -519,10 +610,12 @@ class TestTemporalPipelineWithPsssSelector:
 
         captions = kwargs.pop("captions")
         reuse_threshold = kwargs.pop("reuse_threshold", 0.9)
+        force_terminal_keyframe = kwargs.pop("force_terminal_keyframe", False)
         sel = PsssKeyframeSelector(
             caption_fn=_caption_by_index(captions), psss_backend=backend,
             threshold=threshold, min_segment_length=kwargs.pop("min_segment_length", 1),
             max_segment_length=kwargs.pop("max_segment_length", None),
+            force_terminal_keyframe=force_terminal_keyframe,
         )
         return TemporalPipeline(
             reconstruct_fn=lambda frame, cfg: frame.clone(), packet_fn=_packet_fn,
@@ -630,6 +723,30 @@ class TestTemporalPipelineWithPsssSelector:
         # says so honestly rather than reporting bidirectional.
         assert last_gen["conditioning_mode"] == "start_only"
         assert last_gen["end_keyframe_index"] is None
+
+    def test_terminal_keyframe_removes_last_gop_start_only_fallback(self):
+        """The paper-aligned profile closes the final PSSS segment with a
+        transmitted terminal keyframe, so every generated target is bounded
+        by reconstructed start and end keyframes."""
+        from sgdjscc_lab.video.video_generator import BidirectionalInterpolationGenerator
+
+        backend = _ScriptedPsssBackend([-1.0, -1.0, -1.0, -1.0])
+        frames = [torch.full((1, 3, 4, 4), 0.1 * i) for i in range(5)]
+        pipe = self._build_pipeline(
+            backend, captions=["c"] * 5, reuse_threshold=0.0,
+            force_terminal_keyframe=True,
+            enable_generate=True, conditioning_mode="bidirectional",
+            video_generator=BidirectionalInterpolationGenerator(missing_end_policy="error"),
+            generate_delta_min=0.0, generate_delta_max=1.0,
+        )
+
+        res = pipe.run(frames)
+        assert res["keyframe_structure"]["keyframes"] == [0, 4]
+        assert len(res["segment_records"]) == 1
+        segment = res["segment_records"][0]
+        assert segment["inter_frame_indices"] == [1, 2, 3]
+        assert segment["generation"]["conditioning_mode"] == "bidirectional"
+        assert segment["generation"]["end_keyframe_index"] == 4
 
     def test_rx_legal_segment_request_has_no_ground_truth_field(self):
         """SegmentGenerationRequest (the contract driving ANY selector's

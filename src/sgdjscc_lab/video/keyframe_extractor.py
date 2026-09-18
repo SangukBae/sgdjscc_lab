@@ -15,11 +15,109 @@ inter-frame index ranges that depend on each keyframe.
 
 from __future__ import annotations
 
+import copy
 import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+
+class PrecomputedKeyframeExtractor:
+    """Replay an immutable keyframe structure computed in an earlier stage.
+
+    Real paired-image PSSS can be run before the reconstruction models are
+    loaded, allowing its MLLM to be released before those models claim GPU
+    memory.  A deep copy on every read prevents the downstream pipeline from
+    mutating the preserved selection evidence.
+    """
+
+    def __init__(self, structure: Dict, n_frames: int) -> None:
+        self._structure = copy.deepcopy(structure)
+        self._n_frames = int(n_frames)
+
+    def extract(self, frames) -> Dict:
+        if len(frames) != self._n_frames:
+            raise ValueError(
+                "precomputed keyframe structure frame count does not match input "
+                f"({self._n_frames} != {len(frames)})"
+            )
+        return copy.deepcopy(self._structure)
+
+
+def _gops_from_keyframes(
+    keyframes: List[int],
+    n_frames: int,
+    *,
+    terminal_keyframe_index: Optional[int] = None,
+) -> List[Dict]:
+    """Build decoding segments from ordered transmitted keyframes.
+
+    When ``terminal_keyframe_index`` is set, that final keyframe is an endpoint
+    condition for the preceding segment, not the start of an extra segment.
+    This represents LGVSC's ``N`` segments / ``N+1`` keyframes contract without
+    inventing a one-frame tail GOP.
+    """
+
+    ordered = sorted({int(k) for k in keyframes})
+    starts = [k for k in ordered if k != terminal_keyframe_index]
+    gops: List[Dict] = []
+    for kf in starts:
+        next_keys = [k for k in ordered if k > kf]
+        end = next_keys[0] - 1 if next_keys else n_frames - 1
+        gops.append({
+            "keyframe": kf,
+            "inter_frames": list(range(kf + 1, end + 1)),
+            "range": [kf, end],
+        })
+    return gops
+
+
+def enforce_terminal_keyframe_boundary(result: Dict, n_frames: int, *, enabled: bool) -> Dict:
+    """Apply LGVSC's transmitted ``K_(N+1)=F`` terminal boundary contract.
+
+    The legacy/default path is byte-for-byte untouched when ``enabled`` is
+    false.  In the opt-in path the last source frame is marked as a keyframe,
+    excluded from the segment-start list, and made available as the final
+    segment's bidirectional endpoint.
+    """
+
+    if not enabled or n_frames <= 0:
+        return result
+
+    terminal = int(n_frames - 1)
+    keyframes = sorted({int(k) for k in (result.get("keyframes") or [])})
+    added = terminal not in keyframes
+    if added:
+        keyframes.append(terminal)
+        keyframes.sort()
+
+    result["keyframes"] = keyframes
+    roles = ["inter"] * n_frames
+    boundaries = [False] * n_frames
+    for kf in keyframes:
+        roles[kf] = "keyframe"
+        boundaries[kf] = True
+    result["frame_roles"] = roles
+    result["boundaries"] = boundaries
+    result["gops"] = _gops_from_keyframes(
+        keyframes, n_frames, terminal_keyframe_index=terminal,
+    )
+    result["terminal_keyframe_required"] = True
+    result["terminal_keyframe_index"] = terminal
+    result["terminal_keyframe_added"] = added
+
+    if added:
+        reasons = result.setdefault("keyframe_reasons", {})
+        force_reasons = result.setdefault("force_reason", {})
+        key = terminal if any(isinstance(k, int) for k in reasons) else str(terminal)
+        reasons[key] = (
+            "last frame transmitted as K_(N+1)=F terminal keyframe for "
+            "bidirectional LGVSC segment reconstruction; not a PSSS decision."
+        )
+        force_key = terminal if any(isinstance(k, int) for k in force_reasons) else str(terminal)
+        force_reasons[force_key] = "terminal_frame"
+    return result
 
 
 @dataclass
@@ -107,9 +205,15 @@ class KeyframeExtractor:
         Maximum GOP length passed to :func:`extract_keyframes`.
     """
 
-    def __init__(self, scene_detector, max_gop: Optional[int] = 12) -> None:
+    def __init__(
+        self,
+        scene_detector,
+        max_gop: Optional[int] = 12,
+        force_terminal_keyframe: bool = False,
+    ) -> None:
         self.scene_detector = scene_detector
         self.max_gop = max_gop
+        self.force_terminal_keyframe = bool(force_terminal_keyframe)
 
     def extract(self, frames) -> Dict:
         """Detect boundaries on *frames* then return the keyframe/GOP structure.
@@ -121,7 +225,9 @@ class KeyframeExtractor:
         result = extract_keyframes(detection["boundaries"], max_gop=self.max_gop)
         result["distances"] = detection["distances"]
         result["boundaries"] = detection["boundaries"]
-        return result
+        return enforce_terminal_keyframe_boundary(
+            result, len(frames), enabled=self.force_terminal_keyframe,
+        )
 
 
 class FixedIntervalKeyframeSelector:
@@ -152,10 +258,11 @@ class FixedIntervalKeyframeSelector:
 
     selector_name = "fixed_interval"
 
-    def __init__(self, interval: int = 12) -> None:
+    def __init__(self, interval: int = 12, force_terminal_keyframe: bool = False) -> None:
         if interval < 1:
             raise ValueError(f"interval must be >= 1; got {interval}")
         self.interval = int(interval)
+        self.force_terminal_keyframe = bool(force_terminal_keyframe)
 
     def extract(self, frames) -> Dict:
         n = len(frames)
@@ -178,7 +285,7 @@ class FixedIntervalKeyframeSelector:
             end = keyframes[pos + 1] - 1 if pos + 1 < len(keyframes) else n - 1
             gops.append({"keyframe": kf, "inter_frames": list(range(kf + 1, end + 1)), "range": [kf, end]})
 
-        return {
+        result = {
             "keyframes": keyframes,
             "gops": gops,
             "frame_roles": frame_roles,
@@ -188,6 +295,9 @@ class FixedIntervalKeyframeSelector:
             "fixed_interval": self.interval,
             "psss_backend_kind": "not_applicable",
         }
+        return enforce_terminal_keyframe_boundary(
+            result, n, enabled=self.force_terminal_keyframe,
+        )
 
 
 class FixedCountKeyframeSelector:
@@ -202,10 +312,11 @@ class FixedCountKeyframeSelector:
 
     selector_name = "fixed_count"
 
-    def __init__(self, count: int) -> None:
+    def __init__(self, count: int, force_terminal_keyframe: bool = False) -> None:
         if count < 1:
             raise ValueError(f"count must be >= 1; got {count}")
         self.count = int(count)
+        self.force_terminal_keyframe = bool(force_terminal_keyframe)
 
     def extract(self, frames) -> Dict:
         n = len(frames)
@@ -236,7 +347,7 @@ class FixedCountKeyframeSelector:
                 "range": [kf, end],
             })
 
-        return {
+        result = {
             "keyframes": keyframes,
             "gops": gops,
             "frame_roles": frame_roles,
@@ -246,6 +357,9 @@ class FixedCountKeyframeSelector:
             "fixed_count": self.count,
             "psss_backend_kind": "not_applicable",
         }
+        return enforce_terminal_keyframe_boundary(
+            result, n, enabled=self.force_terminal_keyframe,
+        )
 
 
 # ── Selector factory (PSSS/SKEM readiness step) ─────────────────────────────
@@ -362,16 +476,24 @@ def build_keyframe_extractor(
 
     selector = str(OmegaConf.select(cfg, "keyframe.selector", default="fixed"))
     max_gop = int(OmegaConf.select(cfg, "keyframe.max_gop", default=12))
+    force_terminal = bool(
+        OmegaConf.select(cfg, "keyframe.force_terminal_keyframe", default=False)
+    )
 
     if selector == "fixed":
         if scene_detector is None:
             raise ValueError("keyframe.selector='fixed' requires a scene_detector.")
-        return KeyframeExtractor(scene_detector, max_gop=max_gop)
+        return KeyframeExtractor(
+            scene_detector, max_gop=max_gop,
+            force_terminal_keyframe=force_terminal,
+        )
 
     if selector == "fixed_interval":
         interval = OmegaConf.select(cfg, "keyframe.fixed_interval.interval", default=None)
         interval = max_gop if interval is None else int(interval)
-        return FixedIntervalKeyframeSelector(interval=interval)
+        return FixedIntervalKeyframeSelector(
+            interval=interval, force_terminal_keyframe=force_terminal,
+        )
 
     if selector == "fixed_count":
         count = OmegaConf.select(cfg, "keyframe.fixed_count.count", default=None)
@@ -379,7 +501,9 @@ def build_keyframe_extractor(
             raise ValueError(
                 "keyframe.selector='fixed_count' requires keyframe.fixed_count.count."
             )
-        return FixedCountKeyframeSelector(count=int(count))
+        return FixedCountKeyframeSelector(
+            count=int(count), force_terminal_keyframe=force_terminal,
+        )
 
     if selector == "psss":
         from sgdjscc_lab.video.psss import DEFAULT_SEMANTIC_FOCUS, build_psss_backend
@@ -391,10 +515,10 @@ def build_keyframe_extractor(
             psss_backend = build_psss_backend(
                 backend_name, cfg=OmegaConf.select(cfg, "keyframe.psss", default=None)
             )
-        if caption_fn is None:
+        if caption_fn is None and not callable(getattr(psss_backend, "score_frames", None)):
             raise ValueError(
-                "keyframe.selector='psss' requires a caption_fn — build one with "
-                "build_caption_fn(keyframe.psss.caption_source, ...)."
+                "keyframe.selector='psss' requires a caption_fn unless its backend "
+                "implements image-aware score_frames()."
             )
         max_len = OmegaConf.select(cfg, p + "max_segment_length", default=None)
         # Default False preserves the original PSSS-only selector exactly (no
@@ -415,6 +539,10 @@ def build_keyframe_extractor(
             max_segment_length=(None if max_len is None else int(max_len)),
             seed=OmegaConf.select(cfg, p + "seed", default=None),
             scene_detector=(scene_detector if use_scene_detector else None),
+            force_terminal_keyframe=force_terminal,
+            release_backend_after_extract=bool(
+                OmegaConf.select(cfg, p + "release_backend_after_extract", default=False)
+            ),
         )
 
     raise NotImplementedError(

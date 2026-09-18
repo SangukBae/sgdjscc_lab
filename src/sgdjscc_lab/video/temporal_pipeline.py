@@ -633,7 +633,11 @@ class TemporalPipeline:
         dicts keyed by keyframe frame index; ``next_keyframe_of[k]`` is the
         following GOP's keyframe index, or ``None`` for the last GOP.
         """
-        gop_keyframes = [int(g["keyframe"]) for g in (structure.get("gops") or [])]
+        # LGVSC-faithful layouts carry N+1 transmitted keyframes for N
+        # segments: the terminal keyframe is an endpoint condition and is not
+        # itself the start of an extra GOP. Read the authoritative keyframe
+        # list rather than only GOP starts so the final segment can use it.
+        gop_keyframes = [int(k) for k in (structure.get("keyframes") or [])]
         recon_cache: Dict[int, object] = {}
         recon_packet_cache: Dict[int, Dict] = {}
         gs_cache: Dict[int, Optional[float]] = {}

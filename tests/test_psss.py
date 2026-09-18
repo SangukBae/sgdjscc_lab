@@ -1,6 +1,6 @@
 """tests/test_psss.py – src/sgdjscc_lab/video/psss.py (PSSS scoring).
 
-Exercises the three PSSS backends (mock / proxy / real) purely with fakes —
+Exercises the four PSSS backends (mock / proxy / real / internvl_pair) with fakes —
 no real MLLM/CLIP weights are downloaded. The real (`MllmTokenProbPsssBackend`)
 backend is tested against small fake tokenizer/model objects that mimic just
 enough of the `transformers` `AutoTokenizer`/`AutoModelForCausalLM` surface
@@ -17,6 +17,7 @@ import torch
 
 from sgdjscc_lab.video.psss import (
     ClipTextProxyPsssBackend,
+    InternVlPairPsssBackend,
     MllmTokenProbPsssBackend,
     MockPsssBackend,
     PsssBackendUnavailableError,
@@ -502,6 +503,121 @@ class TestBuildPsssBackendFactory:
         with pytest.raises(ValueError):
             build_psss_backend("real")
 
+    def test_build_internvl_pair_uses_paper_model_default(self):
+        backend = build_psss_backend("internvl_pair")
+        assert isinstance(backend, InternVlPairPsssBackend)
+        assert backend.model_id == "OpenGVLab/InternVL2-8B"
+        assert backend.revision is None
+        assert backend.load_in_8bit is False
+
+    def test_build_internvl_pair_reads_8bit_config(self):
+        from omegaconf import OmegaConf
+
+        backend = build_psss_backend(
+            "internvl_pair",
+            cfg=OmegaConf.create({"internvl_pair": {
+                "load_in_8bit": True,
+                "revision": "fixed-commit",
+            }}),
+        )
+        assert backend.load_in_8bit is True
+        assert backend.revision == "fixed-commit"
+
     def test_unknown_backend_name_raises(self):
         with pytest.raises(NotImplementedError):
             build_psss_backend("not-a-backend")
+
+
+class TestInternVlPairPsssBackend:
+    def test_8bit_loader_dispatches_without_post_load_to(self, monkeypatch):
+        import sys
+        from types import ModuleType, SimpleNamespace
+
+        import transformers
+
+        calls = {}
+
+        class _FakeTokenizerLoader:
+            @staticmethod
+            def from_pretrained(*args, **kwargs):
+                calls["tokenizer"] = (args, kwargs)
+                return object()
+
+        class _LoadedModel:
+            def eval(self):
+                calls["eval"] = True
+                return self
+
+            def to(self, *args, **kwargs):
+                calls["to"] = (args, kwargs)
+                return self
+
+        class _FakeModelLoader:
+            @staticmethod
+            def from_pretrained(*args, **kwargs):
+                calls["model"] = (args, kwargs)
+                return _LoadedModel()
+
+        monkeypatch.setattr(transformers, "AutoTokenizer", _FakeTokenizerLoader)
+        monkeypatch.setattr(transformers, "AutoModel", _FakeModelLoader)
+        # This checks loader arguments, not CUDA/bitsandbytes initialization.
+        monkeypatch.setattr(transformers, "BitsAndBytesConfig", lambda **kw: SimpleNamespace(**kw))
+        monkeypatch.setitem(sys.modules, "bitsandbytes", ModuleType("bitsandbytes"))
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+
+        backend = InternVlPairPsssBackend(load_in_8bit=True, revision="fixed-commit")
+        backend._load()
+
+        assert calls["tokenizer"][1]["revision"] == "fixed-commit"
+        model_kwargs = calls["model"][1]
+        assert model_kwargs["revision"] == "fixed-commit"
+        assert model_kwargs["device_map"] == {"": "cuda:0"}
+        assert model_kwargs["quantization_config"].load_in_8bit is True
+        assert calls["eval"] is True
+        assert "to" not in calls
+
+    def test_pair_response_parser_accepts_json_and_two_lines(self):
+        assert InternVlPairPsssBackend._parse_pair_descriptions(
+            '{"info_a":"a person stands","info_b":"a person runs"}'
+        ) == ("a person stands", "a person runs")
+        assert InternVlPairPsssBackend._parse_pair_descriptions(
+            "Info A: a red car is parked\nInfo B: the red car is moving"
+        ) == ("a red car is parked", "the red car is moving")
+
+    def test_pair_response_parser_fails_closed(self):
+        with pytest.raises(PsssBackendUnavailableError):
+            InternVlPairPsssBackend._parse_pair_descriptions("one undifferentiated caption")
+
+    def test_score_frames_uses_one_two_image_call_then_token_probabilities(self):
+        vocab = _FakeVocab()
+        tok = _FakeTokenizer(vocab)
+        language_model = _FakeModel(vocab, preferred_id=vocab.id_for("No"))
+        calls = []
+
+        class _FakeInternVl:
+            def __init__(self):
+                self.language_model = language_model
+                self._param = torch.nn.Parameter(torch.zeros(1))
+
+            def parameters(self):
+                yield self._param
+
+            def chat(self, tokenizer, pixel_values, question, generation_config,
+                     num_patches_list=None, history=None):
+                calls.append((tuple(pixel_values.shape), list(num_patches_list), question))
+                return "Info A: a person stands\nInfo B: a person runs"
+
+        backend = InternVlPairPsssBackend(
+            model=_FakeInternVl(), tokenizer=tok, device="cpu", dtype="fp32",
+            input_size=16, yes_variants=("Yes",), no_variants=("No",),
+        )
+        result = backend.score_frames(
+            torch.zeros(1, 3, 8, 8), torch.ones(1, 3, 8, 8), "the action",
+        )
+        assert calls[0][0] == (2, 3, 16, 16)
+        assert calls[0][1] == [1, 1]
+        assert result.info_a == "a person stands"
+        assert result.info_b == "a person runs"
+        assert result.s_rel > 0
+        assert result.backend == "internvl_pair_psss"
+        assert result.evidence["round1_pair_caption"]["method"] == "internvl_multi_image_single_call"

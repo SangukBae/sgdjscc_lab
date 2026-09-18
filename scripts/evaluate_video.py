@@ -342,6 +342,37 @@ def main() -> None:
         logger.info("Generate branch enabled: backend=%s conditioning_mode=%s",
                     video_generator.backend_name, conditioning_mode)
 
+    # A real paired-image InternVL selector is heavyweight.  When its optional
+    # scene detector is off and release-after-extract is requested, perform the
+    # selection before loading SGD-JSCC/diffusion models, freeze the resulting
+    # evidence, and release InternVL.  This prevents avoidable co-residency of
+    # two large model stacks on the same GPU. Other selector configurations
+    # retain the original in-pipeline execution order.
+    selector_name = str(OmegaConf.select(cfg, "keyframe.selector", default="fixed"))
+    psss_backend_name = str(OmegaConf.select(cfg, "keyframe.psss.backend", default="mock"))
+    psss_use_scene_detector = bool(
+        OmegaConf.select(cfg, "keyframe.psss.use_scene_detector", default=False)
+    )
+    psss_release_after_extract = bool(
+        OmegaConf.select(cfg, "keyframe.psss.release_backend_after_extract", default=False)
+    )
+    precomputed_keyframe_structure = None
+    if (
+        selector_name == "psss"
+        and psss_backend_name == "internvl_pair"
+        and not psss_use_scene_detector
+        and psss_release_after_extract
+    ):
+        logger.info("Running paired-image InternVL PSSS before reconstruction model loading…")
+        early_selector = build_keyframe_extractor(
+            cfg, scene_detector=None, caption_fn=None,
+        )
+        precomputed_keyframe_structure = early_selector.extract(frames)
+        logger.info(
+            "Precomputed %d PSSS keyframes and released the selector backend.",
+            len(precomputed_keyframe_structure.get("keyframes") or []),
+        )
+
     # ── Build reconstruct_fn / packet_fn ─────────────────────────────────────
     models = None
     clip_eval = None
@@ -371,18 +402,30 @@ def main() -> None:
     # keyframe.selector (default "fixed" — the scene-change/max_gop extractor
     # above, unchanged): "psss" swaps in the PSSS-driven SKEM selector
     # (video/skem_selector.py). See docs/lgvsc_psss_skem_readiness.md.
-    selector_name = str(OmegaConf.select(cfg, "keyframe.selector", default="fixed"))
     psss_caption_fn = None
-    if selector_name == "psss":
-        caption_source = str(OmegaConf.select(cfg, "keyframe.psss.caption_source", default="captions_file"))
-        psss_caption_fn = build_caption_fn(
-            caption_source, captions=captions,
-            text_extractor=(getattr(models, "text_extractor", None) if models else None),
-            device=(models.device if models and hasattr(models, "device") else None),
+    if precomputed_keyframe_structure is not None:
+        from sgdjscc_lab.video.keyframe_extractor import PrecomputedKeyframeExtractor
+        keyframe_extractor = PrecomputedKeyframeExtractor(
+            precomputed_keyframe_structure, len(frames),
         )
-    keyframe_extractor = build_keyframe_extractor(
-        cfg, scene_detector=scene_detector, caption_fn=psss_caption_fn,
-    )
+    elif selector_name == "psss":
+        # internvl_pair performs aligned multi-image captioning inside the real
+        # PSSS backend; building an independent per-frame caption function here
+        # would defeat that contract.
+        if psss_backend_name != "internvl_pair":
+            caption_source = str(OmegaConf.select(cfg, "keyframe.psss.caption_source", default="captions_file"))
+            psss_caption_fn = build_caption_fn(
+                caption_source, captions=captions,
+                text_extractor=(getattr(models, "text_extractor", None) if models else None),
+                device=(models.device if models and hasattr(models, "device") else None),
+            )
+        keyframe_extractor = build_keyframe_extractor(
+            cfg, scene_detector=scene_detector, caption_fn=psss_caption_fn,
+        )
+    else:
+        keyframe_extractor = build_keyframe_extractor(
+            cfg, scene_detector=scene_detector, caption_fn=psss_caption_fn,
+        )
     if receiver_condition_rows is not None:
         from sgdjscc_lab.video.receiver_state_conditioning import ReceiverStateBoundaryExtractor
         keyframe_extractor = ReceiverStateBoundaryExtractor(

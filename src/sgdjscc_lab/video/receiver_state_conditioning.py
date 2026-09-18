@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Mapping, Sequence
 
-from .keyframe_extractor import extract_keyframes
+from .keyframe_extractor import enforce_terminal_keyframe_boundary, extract_keyframes
 
 
 class ReceiverStateBoundaryExtractor:
@@ -42,4 +42,8 @@ class ReceiverStateBoundaryExtractor:
         result["boundaries"] = boundaries
         result["receiver_state_boundaries"] = state_boundaries
         result["base_keyframes"] = sorted(int(value) for value in base.get("keyframes") or [])
-        return result
+        return enforce_terminal_keyframe_boundary(
+            result,
+            len(frames),
+            enabled=bool(base.get("terminal_keyframe_required", False)),
+        )

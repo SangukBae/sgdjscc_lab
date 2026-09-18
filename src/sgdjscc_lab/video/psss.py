@@ -17,7 +17,7 @@ answer:
 
 ``S_rel`` is what SKEM thresholds against ``eta_th`` (default 0.35 in the
 paper): higher = more semantically divergent. This module deliberately keeps
-three backends with very different evidentiary weight, and every
+four backends with very different evidentiary weight, and every
 :class:`PsssScoreResult` is tagged with exactly which one produced it — never
 silently interchangeable:
 
@@ -38,6 +38,9 @@ silently interchangeable:
   than one token. Raises :class:`PsssBackendUnavailableError` — never falls
   back to a guess — when the dependency, weights, or the model/tokenizer
   object it was given cannot produce next-token logits.
+- :class:`InternVlPairPsssBackend` — the paper-oriented image-aware path:
+  captions both frames together in one InternVL multi-image call, then reuses
+  that model's language tower for the same exact token-probability score.
 
 Every :class:`PsssScoreResult` records raw per-variant logits, the normalised
 probabilities, the final ``s_abs``/``s_rel`` score and enough evidence to
@@ -47,8 +50,10 @@ into ``segments.json`` alongside the selector's threshold and reason string).
 
 from __future__ import annotations
 
+import json
 import logging
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -156,6 +161,13 @@ class PsssBackend:
         semantic_focus: str = DEFAULT_SEMANTIC_FOCUS,
     ) -> PsssScoreResult:
         raise NotImplementedError
+
+    def release(self) -> None:
+        """Release optional heavyweight resources; lightweight backends no-op."""
+
+    # Image-aware backends may additionally implement
+    # ``score_frames(frame_a, frame_b, semantic_focus)``. SKEM detects that
+    # capability explicitly; text-only backends keep the original contract.
 
 
 class MockPsssBackend(PsssBackend):
@@ -521,10 +533,259 @@ class MllmTokenProbPsssBackend(PsssBackend):
         )
 
 
+class InternVlPairPsssBackend(PsssBackend):
+    """Paper-oriented two-round InternVL PSSS backend.
+
+    Round 1 feeds the latest keyframe and candidate frame to InternVL in one
+    multi-image call, yielding aligned ``Info A``/``Info B`` descriptions.
+    Round 2 reuses the same model's language tower and computes the exact
+    no-sampling ``P(Yes)``/``P(No)`` continuation masses through
+    :class:`MllmTokenProbPsssBackend`.
+
+    The image preprocessing intentionally uses one 448x448 patch per frame.
+    This is the lowest-memory form of InternVL's documented multi-image
+    ``num_patches_list`` interface and avoids silently substituting independent
+    captions that can drift in focus.
+    """
+
+    backend_kind = "real"
+    backend_name = "internvl_pair_psss"
+
+    def __init__(
+        self,
+        model=None,
+        tokenizer=None,
+        model_id: str = "OpenGVLab/InternVL2-8B",
+        revision: Optional[str] = None,
+        device: str = "cuda:0",
+        dtype: str = "bf16",
+        load_in_8bit: bool = False,
+        input_size: int = 448,
+        max_new_tokens: int = 256,
+        yes_variants: Sequence[str] = DEFAULT_YES_VARIANTS,
+        no_variants: Sequence[str] = DEFAULT_NO_VARIANTS,
+    ) -> None:
+        self._model = model
+        self._tokenizer = tokenizer
+        self.model_id = str(model_id)
+        self.revision = None if revision is None else str(revision)
+        self.device = str(device)
+        self.dtype = str(dtype)
+        self.load_in_8bit = bool(load_in_8bit)
+        self.input_size = int(input_size)
+        self.max_new_tokens = int(max_new_tokens)
+        self.yes_variants = tuple(yes_variants)
+        self.no_variants = tuple(no_variants)
+        self._text_scorer: Optional[MllmTokenProbPsssBackend] = None
+        self._failed: Optional[str] = None
+        if self.input_size < 1 or self.max_new_tokens < 1:
+            raise ValueError("input_size and max_new_tokens must be >= 1")
+
+    def _load(self) -> None:
+        if self._model is not None and self._tokenizer is not None:
+            return
+        if self._failed is not None:
+            raise PsssBackendUnavailableError(self._failed)
+        try:
+            import torch
+            from transformers import AutoModel, AutoTokenizer
+
+            dtype_map = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}
+            torch_dtype = dtype_map.get(self.dtype, torch.bfloat16)
+            self._tokenizer = AutoTokenizer.from_pretrained(
+                self.model_id, revision=self.revision,
+                trust_remote_code=True, use_fast=False,
+            )
+            model_kwargs = {
+                "torch_dtype": torch_dtype,
+                "low_cpu_mem_usage": True,
+                "trust_remote_code": True,
+            }
+            if self.revision is not None:
+                model_kwargs["revision"] = self.revision
+            if self.load_in_8bit:
+                if not self.device.startswith("cuda") or not torch.cuda.is_available():
+                    raise RuntimeError("InternVL 8-bit loading requires an available CUDA device")
+                try:
+                    from transformers import BitsAndBytesConfig
+                    import bitsandbytes  # noqa: F401
+                except Exception as exc:  # noqa: BLE001
+                    raise RuntimeError(
+                        "InternVL load_in_8bit=true requires bitsandbytes and accelerate"
+                    ) from exc
+                model_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
+                # Keep the quantised InternVL stage on the selected GPU.  It is
+                # released before SGD-JSCC/Wan are loaded, so no large models
+                # need to coexist on a 16 GB card.
+                model_kwargs["device_map"] = {"": self.device}
+
+            self._model = AutoModel.from_pretrained(
+                self.model_id, **model_kwargs,
+            ).eval()
+            # Accelerate-dispatched bitsandbytes models must not be moved with
+            # ``.to()`` after construction; the non-quantised path retains the
+            # original explicit placement behaviour.
+            if not self.load_in_8bit:
+                self._model = self._model.to(self.device)
+        except Exception as exc:  # noqa: BLE001
+            self._failed = (
+                f"InternVL pair PSSS weights {self.model_id!r} could not be loaded: {exc}"
+            )
+            raise PsssBackendUnavailableError(self._failed) from exc
+
+    def _model_device(self):
+        import torch
+
+        try:
+            return next(self._model.parameters()).device
+        except Exception:  # noqa: BLE001
+            return torch.device(self.device)
+
+    def _prepare_frame(self, frame):
+        import torch
+        import torch.nn.functional as F
+
+        value = frame.detach().float()
+        if value.dim() == 3:
+            value = value.unsqueeze(0)
+        if value.dim() != 4 or value.shape[0] != 1:
+            raise PsssBackendUnavailableError(
+                "InternVL pair PSSS expects one frame tensor shaped [C,H,W] or [1,C,H,W]"
+            )
+        if value.shape[1] == 1:
+            value = value.repeat(1, 3, 1, 1)
+        elif value.shape[1] > 3:
+            value = value[:, :3]
+        if value.shape[1] != 3:
+            raise PsssBackendUnavailableError("InternVL pair PSSS requires RGB frames")
+        value = F.interpolate(
+            value.clamp(0, 1), size=(self.input_size, self.input_size),
+            mode="bicubic", align_corners=False,
+        )
+        mean = torch.tensor([0.485, 0.456, 0.406], dtype=value.dtype).view(1, 3, 1, 1)
+        std = torch.tensor([0.229, 0.224, 0.225], dtype=value.dtype).view(1, 3, 1, 1)
+        return (value.cpu() - mean) / std
+
+    @staticmethod
+    def _parse_pair_descriptions(response: str) -> Tuple[str, str]:
+        text = str(response).strip()
+        try:
+            value = json.loads(text)
+        except (json.JSONDecodeError, TypeError):
+            value = None
+        if isinstance(value, dict):
+            info_a = value.get("info_a") or value.get("Info A") or value.get("image_1")
+            info_b = value.get("info_b") or value.get("Info B") or value.get("image_2")
+            if info_a and info_b:
+                return str(info_a).strip(), str(info_b).strip()
+
+        match = re.search(
+            r"(?:Info\s*A|Image[- ]?1)\s*:\s*(.*?)\s*"
+            r"(?:Info\s*B|Image[- ]?2)\s*:\s*(.*)$",
+            text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if match and match.group(1).strip() and match.group(2).strip():
+            return match.group(1).strip(), match.group(2).strip()
+        raise PsssBackendUnavailableError(
+            "InternVL pair-caption response did not contain parseable Info A/Info B descriptions"
+        )
+
+    def _describe_pair(self, frame_a, frame_b, semantic_focus: str) -> Tuple[str, str, Dict]:
+        import torch
+
+        self._load()
+        dtype_map = {"fp32": torch.float32, "fp16": torch.float16, "bf16": torch.bfloat16}
+        pixel_values = torch.cat(
+            [self._prepare_frame(frame_a), self._prepare_frame(frame_b)], dim=0,
+        ).to(device=self._model_device(), dtype=dtype_map.get(self.dtype, torch.bfloat16))
+        question = (
+            "Image-1: <image>\nImage-2: <image>\n"
+            f"Describe both images separately with the same focus on {semantic_focus}. "
+            "Return exactly two lines named 'Info A:' and 'Info B:'."
+        )
+        generation_config = {"max_new_tokens": self.max_new_tokens, "do_sample": False}
+        try:
+            response = self._model.chat(
+                self._tokenizer,
+                pixel_values,
+                question,
+                generation_config,
+                num_patches_list=[1, 1],
+                history=None,
+            )
+            if isinstance(response, tuple):
+                response = response[0]
+        except Exception as exc:  # noqa: BLE001
+            raise PsssBackendUnavailableError(
+                f"InternVL multi-image caption call failed: {exc}"
+            ) from exc
+        info_a, info_b = self._parse_pair_descriptions(str(response))
+        return info_a, info_b, {
+            "method": "internvl_multi_image_single_call",
+            "question": question,
+            "response": str(response),
+            "num_patches_list": [1, 1],
+        }
+
+    def _scorer(self) -> MllmTokenProbPsssBackend:
+        self._load()
+        if self._text_scorer is None:
+            language_model = getattr(self._model, "language_model", self._model)
+            self._text_scorer = MllmTokenProbPsssBackend(
+                model=language_model,
+                tokenizer=self._tokenizer,
+                model_id=self.model_id,
+                device=str(self._model_device()),
+                dtype=self.dtype,
+                yes_variants=self.yes_variants,
+                no_variants=self.no_variants,
+            )
+        return self._text_scorer
+
+    def score(self, info_a, info_b, semantic_focus=DEFAULT_SEMANTIC_FOCUS) -> PsssScoreResult:
+        result = self._scorer().score(info_a, info_b, semantic_focus)
+        result.backend = self.backend_name
+        result.model_id = self.model_id
+        return result
+
+    def score_frames(
+        self, frame_a, frame_b, semantic_focus=DEFAULT_SEMANTIC_FOCUS,
+    ) -> PsssScoreResult:
+        info_a, info_b, caption_evidence = self._describe_pair(
+            frame_a, frame_b, semantic_focus,
+        )
+        result = self.score(info_a, info_b, semantic_focus)
+        result.evidence = dict(result.evidence)
+        result.evidence["round1_pair_caption"] = caption_evidence
+        result.notes = (
+            "REAL InternVL pair PSSS: both frames were captioned in one multi-image "
+            "call, then P(Yes)/P(No) were read from the shared model language tower."
+        )
+        return result
+
+    def release(self) -> None:
+        """Drop InternVL before the external video generator claims the GPU."""
+
+        self._text_scorer = None
+        self._model = None
+        self._tokenizer = None
+        try:
+            import gc
+            import torch
+
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 _BACKENDS = {
     "mock": MockPsssBackend,
     "proxy": ClipTextProxyPsssBackend,
     "real": MllmTokenProbPsssBackend,
+    "internvl_pair": InternVlPairPsssBackend,
 }
 
 
@@ -534,7 +795,7 @@ def build_psss_backend(name: str, cfg=None, **kwargs) -> PsssBackend:
     Parameters
     ----------
     name:
-        ``"mock" | "proxy" | "real"``.
+        ``"mock" | "proxy" | "real" | "internvl_pair"``.
     cfg:
         Optional OmegaConf-like mapping providing backend-specific kwargs
         under ``psss.<name>.<key>`` (mirrors
@@ -574,6 +835,20 @@ def build_psss_backend(name: str, cfg=None, **kwargs) -> PsssBackend:
         return MllmTokenProbPsssBackend(
             model=_get("model"), tokenizer=_get("tokenizer"), model_id=model_id,
             device=str(_get("device", "cpu")), dtype=str(_get("dtype", "fp32")),
+            yes_variants=tuple(_get("yes_variants", DEFAULT_YES_VARIANTS)),
+            no_variants=tuple(_get("no_variants", DEFAULT_NO_VARIANTS)),
+        )
+    if name == "internvl_pair":
+        return InternVlPairPsssBackend(
+            model=_get("model"),
+            tokenizer=_get("tokenizer"),
+            model_id=str(_get("model_id", "OpenGVLab/InternVL2-8B")),
+            revision=_get("revision"),
+            device=str(_get("device", "cuda:0")),
+            dtype=str(_get("dtype", "bf16")),
+            load_in_8bit=bool(_get("load_in_8bit", False)),
+            input_size=int(_get("input_size", 448)),
+            max_new_tokens=int(_get("max_new_tokens", 256)),
             yes_variants=tuple(_get("yes_variants", DEFAULT_YES_VARIANTS)),
             no_variants=tuple(_get("no_variants", DEFAULT_NO_VARIANTS)),
         )

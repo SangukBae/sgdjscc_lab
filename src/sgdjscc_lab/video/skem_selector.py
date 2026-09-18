@@ -124,6 +124,8 @@ class PsssKeyframeSelector:
         max_segment_length: Optional[int] = None,
         seed: Optional[int] = None,
         scene_detector=None,
+        force_terminal_keyframe: bool = False,
+        release_backend_after_extract: bool = False,
     ) -> None:
         if min_segment_length < 1:
             raise ValueError(f"min_segment_length must be >= 1; got {min_segment_length}.")
@@ -132,7 +134,13 @@ class PsssKeyframeSelector:
                 f"max_segment_length ({max_segment_length}) must be >= "
                 f"min_segment_length ({min_segment_length})."
             )
+        frame_score_fn = getattr(psss_backend, "score_frames", None)
+        if caption_fn is None and not callable(frame_score_fn):
+            raise ValueError(
+                "caption_fn is required unless psss_backend implements score_frames()"
+            )
         self.caption_fn = caption_fn
+        self._frame_score_fn = frame_score_fn if callable(frame_score_fn) else None
         self.psss_backend = psss_backend
         self.threshold = float(threshold)
         self.semantic_focus = str(semantic_focus)
@@ -140,9 +148,11 @@ class PsssKeyframeSelector:
         self.max_segment_length = None if max_segment_length is None else int(max_segment_length)
         self.seed = seed
         self.scene_detector = scene_detector
+        self.force_terminal_keyframe = bool(force_terminal_keyframe)
+        self.release_backend_after_extract = bool(release_backend_after_extract)
 
     def _empty_result(self) -> Dict:
-        return {
+        result = {
             "keyframes": [], "gops": [], "frame_roles": [], "boundaries": [], "distances": [],
             "selector": self.selector_name,
             "psss_backend": getattr(self.psss_backend, "backend_name", None),
@@ -157,8 +167,25 @@ class PsssKeyframeSelector:
             "force_reason": {},
             "scene_change_used": self.scene_detector is not None,
         }
+        if self.force_terminal_keyframe:
+            result["terminal_keyframe_required"] = True
+        return result
 
     def extract(self, frames: List) -> Dict:
+        """Extract keyframes and optionally release a heavyweight MLLM.
+
+        Release runs in ``finally`` so a malformed/failed real-model response
+        cannot strand the InternVL allocation before the Wan worker starts.
+        """
+        try:
+            return self._extract(frames)
+        finally:
+            if self.release_backend_after_extract:
+                release = getattr(self.psss_backend, "release", None)
+                if callable(release):
+                    release()
+
+    def _extract(self, frames: List) -> Dict:
         n = len(frames)
         if n == 0:
             return self._empty_result()
@@ -167,6 +194,8 @@ class PsssKeyframeSelector:
 
         def _caption(i: int) -> str:
             if captions[i] is None:
+                if self.caption_fn is None:
+                    raise RuntimeError("text caption path used without caption_fn")
                 captions[i] = self.caption_fn(frames[i], i)
             return captions[i]
 
@@ -189,10 +218,16 @@ class PsssKeyframeSelector:
         force_reason: Dict[int, str] = {0: "first_frame"}
 
         current_kf = 0
-        _caption(0)
+        if self._frame_score_fn is None:
+            _caption(0)
 
         i = 1
         while i < n:
+            # The paper-oriented endpoint is transmitted unconditionally. Do
+            # not spend a heavyweight InternVL comparison on a decision that
+            # cannot change the keyframe set or its terminal-boundary role.
+            if self.force_terminal_keyframe and i == n - 1:
+                break
             span = i - current_kf
 
             # Scene-change forcing takes priority over max_segment_length: a
@@ -213,7 +248,8 @@ class PsssKeyframeSelector:
                 keyframe_reasons[i] = reason
                 force_reason[i] = "scene_change"
                 current_kf = i
-                _caption(i)
+                if self._frame_score_fn is None:
+                    _caption(i)
                 i += 1
                 continue
 
@@ -230,7 +266,8 @@ class PsssKeyframeSelector:
                 keyframe_reasons[i] = reason
                 force_reason[i] = "max_segment_length"
                 current_kf = i
-                _caption(i)
+                if self._frame_score_fn is None:
+                    _caption(i)
                 i += 1
                 continue
 
@@ -240,9 +277,14 @@ class PsssKeyframeSelector:
                 i += 1
                 continue
 
-            info_a = _caption(current_kf)
-            info_b = _caption(i)
-            score = self.psss_backend.score(info_a, info_b, self.semantic_focus)
+            if self._frame_score_fn is not None:
+                score = self._frame_score_fn(
+                    frames[current_kf], frames[i], self.semantic_focus,
+                )
+            else:
+                info_a = _caption(current_kf)
+                info_b = _caption(i)
+                score = self.psss_backend.score(info_a, info_b, self.semantic_focus)
             distances[i] = score.s_rel
             # Start from the FULL PsssScoreResult (raw_logits/evidence/
             # model_id/proxy_of/notes included — see psss.py's to_dict()) so
@@ -278,7 +320,7 @@ class PsssKeyframeSelector:
 
         gops = self._build_gops(keyframes, n)
 
-        return {
+        result = {
             "keyframes": keyframes,
             "gops": gops,
             "frame_roles": frame_roles,
@@ -297,6 +339,11 @@ class PsssKeyframeSelector:
             "force_reason": {str(k): v for k, v in force_reason.items()},
             "scene_change_used": self.scene_detector is not None,
         }
+        from sgdjscc_lab.video.keyframe_extractor import enforce_terminal_keyframe_boundary
+        result = enforce_terminal_keyframe_boundary(
+            result, n, enabled=self.force_terminal_keyframe,
+        )
+        return result
 
     @staticmethod
     def _build_gops(keyframes: List[int], n: int) -> List[Dict]:

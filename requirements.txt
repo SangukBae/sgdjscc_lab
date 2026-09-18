@@ -61,3 +61,13 @@ matplotlib
 # transformers>=4.49
 # accelerate
 # qwen-vl-utils   # optional helper; the script does not import it
+
+# ── Optional: real InternVL pair-PSSS on a 16 GB GPU ────────────────────────
+# Required only by keyframe.psss.backend=internvl_pair.  The paper-oriented
+# LGVSC profile enables 8-bit loading so InternVL2-8B fits before it is released
+# and the SGD-JSCC/Wan stages start.  Install without upgrading the pinned core:
+#   pip install accelerate==0.34.2 sentencepiece==0.2.0 bitsandbytes==0.43.3 psutil==6.0.0
+# accelerate==0.34.2
+# sentencepiece==0.2.0
+# bitsandbytes==0.43.3
+# psutil==6.0.0
