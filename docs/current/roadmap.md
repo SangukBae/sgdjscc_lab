@@ -1,8 +1,8 @@
 ---
 status: active
-updated: 2026-09-09
+updated: 2026-09-10
 owner: ETRI SGD-JSCC 연구팀
-source_commit: fd2426a
+source_commit: 1708035 plus working-tree LGVSC alignment changes
 supersedes:
 ---
 
@@ -141,21 +141,30 @@ gate를 통과했지만 hallucination CI 상한이 margin을 넘었고, VAE-dire
 - 현재 기준
   - 1A·1B: 검증 완료
   - 1C: config·batch driver 준비 완료
+  - 논문 지향 `skem_dsa_psss`: paired-image InternVL PSSS, terminal keyframe,
+    explicit temporal-shape DSA, Wan side-info prompt bridge 구현/CPU 검증 완료
+  - 실제 RTX 4080 단일 영상 100-frame·512×256·50-step 종단간 복원과 직접 화질
+    측정 완료([결과](../experiments/2026-09-10_lgvsc_alignment_hq_full_reconstruction.md))
 - 남은 작업
-  - real MLLM PSSS
-  - 10영상 × 4모드 재현
-  - ETRI 학습형 개선선
+  - 동일 총 전송량에서 SKIM+SFA/legacy/current profile 비교
+  - 10영상 이상에서 terminal keyframe·side-info·DSA factor isolation ablation
+  - ETRI 학습형 spatial/temporal conditioning 개선선
 
 - **Learned bidirectional keyframe adapter**
   - 현재는 mock 보간/Wan 등 고정 backend만 사용.
   - 통신 조건을 반영해 학습되는 decoder adapter 필요.
 - **Semantic packet/side-info encoder**
-  - 전송 packet과 motion/side-info를 diffusion 조건 embedding으로 직접 주입하는 경량 encoder.
+  - 현재 결정론적 prompt bridge 다음 단계로, 전송 packet과 공간적 motion/side-info를
+    diffusion 조건 embedding 또는 cross-attention token으로 직접 주입하는 경량 encoder.
 - **Channel reliability router**
   - 채널 상태에 따라 decoder 조건화 강도를 학습적으로 조절.
 - **Variable-length DSA 고도화**
-  - 현재 `video/skem_selector.py`의 PSSS 기반 선택은 mock/proxy 백엔드까지만 검증됨.
-  - 실제 MLLM(`real` 백엔드) 연결과 side-info 인코더가 남음.
+  - 길이별 VAE temporal latent dimension과 model frame count를 선택하는 명시적
+    `DynamicSemanticAdapter`는 구현됐다.
+  - 실제 InternVL/Wan 단일 영상 실행은 완료됐다. 4-frame terminal span의 5-frame
+    내부 clip 붕괴 때문에 HQ profile은 13-frame floor를 사용한다.
+  - 길이·padding·endpoint mapping 다중 영상 ablation과 학습형 side-info encoder
+    결합이 남았다.
 
 ## 2. 할루시네이션 완화 고도화 (한계 2 후속)
 

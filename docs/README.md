@@ -109,6 +109,9 @@
 | [experiments/2026-09-09_negative_semantics_g2_oracle_absent_pilot_results.md](./experiments/2026-09-09_negative_semantics_g2_oracle_absent_pilot_results.md) | SV0/G2 40영상 Pilot 320/320·감사 완료; runner `PASSED`, Oracle H_add 효과 gate `NOT_PASSED`, Stop Track 판정 |
 | [experiments/2026-09-07_saver_jscc_structural_implementation.md](./experiments/2026-09-07_saver_jscc_structural_implementation.md) | SAVER 전체 구조 prototype·packet·학습 기반과 G3 harness 구현; 전체 1708 passed, 미학습·formal evidence 없음 |
 | [experiments/2026-09-07_fixed_int4_primary_operating_point_decision.md](./experiments/2026-09-07_fixed_int4_primary_operating_point_decision.md) | bridge 결과와 통신 효율 목표를 반영해 fixed_int4를 primary development bit-depth로 재결정 |
+| [experiments/2026-09-09_lgvsc_reconstruction_alignment_implementation.md](./experiments/2026-09-09_lgvsc_reconstruction_alignment_implementation.md) | terminal keyframe, paired-image InternVL PSSS, explicit temporal-shape DSA, Wan temporal side-info 조건화 구현·검증 경계 |
+| [experiments/2026-09-10_lgvsc_alignment_gpu_validation.md](./experiments/2026-09-10_lgvsc_alignment_gpu_validation.md) | 실제 InternVL2-8B→SGD-JSCC→DSA/side-info→Wan FLF2V 14-frame GPU 통합 smoke; 실행 통과·품질 미통과 |
+| [experiments/2026-09-10_lgvsc_alignment_hq_full_reconstruction.md](./experiments/2026-09-10_lgvsc_alignment_hq_full_reconstruction.md) | RTX 4080에서 실제 정렬형 전체 경로 100-frame·512×256·50-step 복원; terminal short-segment 안정화와 직접 화질 측정 |
 
 ## 5. 참조 문서 (`reference/`)
 

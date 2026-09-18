@@ -83,8 +83,8 @@ supersedes:
 | 항목 | LGVSC-inspired 현재 대응 | SAVER 목표 | 현재 판정 |
 |---|---|---|---|
 | keyframe/segment 선택 | PSSS/SKEM | JASR의 visual/state 공동 budget action | tensor prototype 구현, 미학습 |
-| side information | caption + motion residual interface | signed entity/event token | receiver-ledger prompt bridge 구현; generic motion은 미사용 |
-| variable-length generation | segment length contract | VREM state와 SM-DiT가 GOP 간 직접 연결 | explicit state-carrying pipeline 구현, real model 미검증 |
+| side information | caption + motion residual→Wan prompt bridge | signed entity/event token | generic motion/semantic delta와 receiver-ledger prompt bridge 구현; spatial adapter는 미구현 |
+| variable-length generation | terminal keyframe + explicit temporal-shape DSA | VREM state와 SM-DiT가 GOP 간 직접 연결 | 길이별 VAE temporal plan과 state-carrying pipeline 구현, real model 미검증 |
 | receiver memory | persistent neural memory 없음 | versioned identity/render/negative dual bank | CPU prototype 구현, 미학습 |
 | diffusion condition | prompt/keyframe 중심 | channel AdaLN + active/negative signed block operation | adapter/hook bridge 구현, real Wan 미검증 |
 | rate control | fixed/proxy SKEM과 offline 선택 | learned JASR, positive/negative/protection common budget | hard/soft budget router 구현, 미학습 |

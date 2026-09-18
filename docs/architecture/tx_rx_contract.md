@@ -107,15 +107,16 @@ channel.observe() → MeasurementBundle (received/equalized/gain/noise_var/mask/
 
 | LGVSC 구성요소 | 역할 | sgdjscc_lab 대응 | 성격 |
 |---|---|---|---|
-| **PSSS** (S_rel = P(No)−P(Yes)) | MLLM 확률 기반 프레임쌍 의미 유사도 | `video/psss.py::MllmTokenProbPsssBackend` | 실제 구현 (yes/no 토큰 logits→softmax) |
+| **PSSS** (S_rel = P(No)−P(Yes)) | MLLM 확률 기반 프레임쌍 의미 유사도 | `video/psss.py::InternVlPairPsssBackend` + `MllmTokenProbPsssBackend` | 두 프레임 공동 설명 + yes/no continuation 확률 구현; real weights 미검증 |
 | **SKEM** | PSSS 유도 자기회귀 키프레임 선택 | `video/skem_selector.py::PsssKeyframeSelector` | 실제 구현 (variable-length) |
 | **SKIM** | 고정 간격 분할 | `video/keyframe_extractor.py::FixedIntervalKeyframeSelector` | 실제 구현 (논문 문자 그대로) |
 | **I_text** 캡션 | 세그먼트 텍스트 시맨틱 | `guidance/text_extractor.py` (BLIP2/Qwen) | 재사용 |
-| **I_side** 사이드 (논문: optical flow) | 모션 힌트 | `video/motion_residual.py` (block residual) | 근사 — 광류 아님 |
+| **I_side** 사이드 (논문: optical flow) | 모션 힌트 | `video/motion_residual.py` + Wan temporal prompt bridge | block residual magnitude를 실제 조건화에 소비하지만 공간 광류가 아닌 근사 |
 | **NTSCC** 키프레임 전송 | 키프레임 딥 JSCC | `models/jscc_model.py` + `channels/` | 역할 대응 — 동일 모델 아님 |
 | 캡션·사이드 비트 전송 | 디지털 경로(LDPC+변조) | 가이드 손상 규칙(token dropout) | 근사 — AWGN 대신 dropout 계열 |
 | **World model**(Open-Sora) | 조건부 세그먼트 생성 | `video/video_generator.py` (`ExternalSegmentWorkerGenerator`, mock/svd/wan/callable backend) | 역할 대응 |
-| **SFA/DSA** | 가변 길이 세그먼트 적응 | segment 계약의 길이 파라미터 | DSA-inspired 인터페이스 — VAE latent dimension 동적 조정 자체는 아님 |
+| **SFA/DSA** | 가변 길이 세그먼트 적응 | `video/dynamic_semantic_adapter.py` + Wan worker | segment별 model frame/VAE latent temporal dimension과 endpoint mapping을 명시적으로 조정; 성능 미검증 |
+| terminal keyframe | 마지막 segment 양방향 경계 | `force_terminal_keyframe` + bidirectional prepass | N segment/N+1 keyframe 구조 구현; profile opt-in |
 | 세그먼트 연결 | 임의 길이 영상 조립 | `video/temporal_pipeline.py` (3-way 분기 + mp4 IO) | 확장 |
 
 > **손상 모델 주의** — 논문은 텍스트·사이드도 AWGN + LDPC + 변조로 보낸다.
@@ -279,7 +280,7 @@ exact byte와 proxy channel symbol을 합산하지 않는다. `saver_wireless`�
 |---|---|
 | 실시간이 아니다 | 논문 실측 기준 SKEM 전처리·world model 생성 모두 오프라인·엣지클라우드급 지연. 저지연 축(early-exit/DDIM)과는 별도 트랙. |
 | 생성 비중↑ = 할루시네이션 위험↑ | 안 보낸 프레임을 통째로 생성하므로 원본에 없던 움직임·객체를 지어낼 수 있다 — packet verifier·시간축 지표가 이 위험을 채점하는 안전망. |
-| 논문 재현이 아닌 근사 | NTSCC≈기존 JSCC, DSA≈길이 파라미터 인터페이스, I_side≈block residual proxy 모두 논문과 동일 구현이 아닌 역할 대응이다. LGVSC의 CBR·성능 수치는 이 설계로 직접 재현되지 않으며 별도 실측 대상이다. |
+| 논문 재현이 아닌 근사 | NTSCC≈기존 SGD-JSCC, Open-Sora≈Wan, I_side 광류≈block-residual prompt bridge이며 텍스트·사이드의 LDPC+변조도 동일하지 않다. DSA temporal-shape 계약은 명시화했지만 실제 LGVSC 가중치/수치 재현은 아니므로 CBR·성능은 별도 실측 대상이다. |
 | value-per-bit 선택기의 반사실 추정 문제 | "이 키프레임을 안 보내면 생성기가 얼마나 못 하나?"는 Tx에서 알 수 없다(Tx엔 Rx 생성기 출력이 없음) — Rx-legal verifier가 사후적으로 같은 목적을 반사실 추정 없이 달성한다. |
 | 지표 순환 평가 위험 | 재생성 구동에 쓴 지표로 우위를 보고하면 결과가 부풀려진다 — loop-internal/held-out 분리 원칙([metrics.md](./metrics.md)) 필수. |
 

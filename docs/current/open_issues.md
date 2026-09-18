@@ -1,8 +1,8 @@
 ---
 status: active
-updated: 2026-09-09
+updated: 2026-09-10
 owner: ETRI SGD-JSCC 연구팀
-source_commit: fd2426a
+source_commit: 1708035 plus working-tree LGVSC alignment changes
 supersedes: docs/etri_strategy.md, docs/phase4.md, docs/phase5.md
 ---
 
@@ -78,14 +78,28 @@ supersedes: docs/etri_strategy.md, docs/phase4.md, docs/phase5.md
   - `temporal.motion_threshold`는 기본 off이며, 켰을 때의 값도 실모션 비디오 표본으로 튜닝된 값이 아니다.
 - **LGVSC 재현선의 keyframe 선택은 SKIM/SKEM만 구분**
   - decoder 조건화(단일 vs 두 keyframe)만 다르고, 그 외 재현 baseline 4모드(`mock_baseline`/ `svd_start_only`/`wan_skim_sfa`/`wan_skem_dsa`)는 keyframe 선택 로직을 공유한다(이후 `skim_sfa_fixed`/`skem_dsa_psss` 계열에서 실제로 분리됨 — [experiments/2026-07_lgvsc_psss_skem.md](../experiments/2026-07_lgvsc_psss_skem.md)).
-- **PSSS `real` backend는 실제 MLLM 가중치로 실행된 적이 없다**
-  - device placement 버그는 fake model로 GPU에서 재현·수정했지만, 실제 keyframe 선택 품질은 검증되지 않았다.
-- **일반 side-info(모션 수치)는 여전히 실제 생성 조건화에 쓰이지 않는다**
-  - Wan backend는 검증된 `saver_receiver_condition_v1`만 positive/negative prompt로
-    소비한다. legacy motion dict는 계속 무시하며, SAVER bridge도 real weights에서
-    검증되지 않았다.
-- **학습된 DSA adapter 없음**
-  - Wan은 세그먼트 길이와 무관하게 동일 아키텍처를 재사용한다(체크포인트 자동 선택 ≠ 가변 차원 학습 adapter).
+- **paired-image InternVL PSSS는 실제 MLLM으로 실행됐지만 selector 효과는 미입증이다**
+  - `InternVlPairPsssBackend`는 두 프레임을 한 multi-image 호출로 설명하고 같은
+    모델의 language tower에서 `P(Yes)`/`P(No)`를 계산하도록 연결됐다.
+  - RTX 4080 단일 영상에서 InternVL2-8B pair score 81개를 실제 계산했으나 threshold
+    발동 keyframe은 0개였고 max-length/terminal 규칙만 발동했다. VRAM·지연 수용성은
+    확인됐지만 keyframe 품질 이득은 10영상 이상 matched-rate 비교가 필요하다.
+- **일반 side-info 조건화는 prompt bridge이며 optical-flow adapter가 아니다**
+  - legacy semantic delta의 추가/삭제 객체·관계와 motion magnitude가 Wan의
+    positive/negative prompt에 실제 전달되지만 공간적 motion field를 보존하지 않는다.
+  - 따라서 배선 미사용 문제는 해소됐어도 위치·방향·속도를 latent/token 단위로
+    주입하는 학습형 temporal adapter와 real-Wan 성능 검증은 남아 있다.
+- **DSA는 가변 temporal shape controller까지만 구현됐다**
+  - `DynamicSemanticAdapter`가 segment 길이별 Wan VAE latent temporal dimension,
+    frame alignment padding과 endpoint-preserving mapping을 명시하고 한 checkpoint의
+    parameter를 재사용한다. 별도 학습형 feature adapter나 성능 향상 근거는 아니다.
+  - 실제 FLF2V-14B에서 4-frame span→5-frame 내부 clip은 심한 붕괴를 만들었고
+    13-frame floor가 동일 입력 대조에서 해결했다. 이 관측은 한 영상·한 seed이므로
+    길이별 안정성 sweep 없이 일반 checkpoint 계약으로 확대하지 않는다.
+- **terminal keyframe의 효용은 아직 실측되지 않았다**
+  - 논문 지향 프로파일은 마지막 원본 프레임을 endpoint keyframe으로 강제해 모든
+    생성 segment를 양방향으로 닫지만, 추가 keyframe 전송량 대비 후반 drift 감소는
+    matched-byte GPU 실험으로 확인해야 한다.
 
 ## 할루시네이션 완화
 

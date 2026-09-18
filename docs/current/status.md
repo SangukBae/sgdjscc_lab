@@ -1,8 +1,8 @@
 ---
 status: active
-updated: 2026-09-09
+updated: 2026-09-10
 owner: ETRI SGD-JSCC 연구팀
-source_commit: fd2426a
+source_commit: 1708035 plus working-tree LGVSC alignment changes
 supersedes: docs/etri_strategy.md, docs/phase4.md, docs/phase5.md
 ---
 
@@ -35,8 +35,7 @@ supersedes: docs/etri_strategy.md, docs/phase4.md, docs/phase5.md
   `revocable_rsm` Oracle condition manifest, snapshot 전환 GOP 분할, event-level
   ghost/identity evaluator와 read-only audit까지 구현됐다.
 - 검증 상태: G3 포함 SAVER 관련 집중 CPU 단위·통합 및 baseline 인접 회귀
-  **180 passed**, Git-ignored 자산을 읽기 전용 연결한 전체 suite
-  **1708 passed, 9 skipped**. 이는
+  **180 passed**, 전체 회귀 suite **1743 passed**. 이는
   tensor/상태/배선·회귀 검증이며 실제 Wan 가중치·GPU 학습 또는 성능 근거가 아니다.
 - 학습 상태: runner와 resume 가능한 checkpoint 형식은 구현됐지만 SAVER 실데이터
   manifest, optimizer run, 학습된 checkpoint와 formal training 결과는 아직 없다.
@@ -139,7 +138,7 @@ historical artifact이므로 재작성하지 않았다.
 
 | 연구 문제 | 현재 대응 |
 |---|---|
-| 1. 시간축·영상 신뢰성 | keyframe pipeline, scene change, temporal evaluator, semantic delta + motion 이중 게이트, `PTC`/`SFR`/`SDI`, LGVSC 참고 3-way 생성 분기 — **기본 파이프라인 완료**. real MLLM PSSS·10영상×4모드 재현·학습형 개선선은 미완(아래 "영상 확장" 참고) |
+| 1. 시간축·영상 신뢰성 | keyframe pipeline, scene change, temporal evaluator, semantic delta + motion 이중 게이트, `PTC`/`SFR`/`SDI`, LGVSC 참고 3-way 생성 분기 — **기본 파이프라인 완료**. paired-image InternVL PSSS·terminal keyframe·explicit temporal-shape DSA·Wan side-info prompt bridge는 real-weight 단일 영상 100-frame GPU 실행까지 완료됐고, matched-rate·다중 영상 성능 검증은 미완(아래 "영상 확장" 참고) |
 | 2. 할루시네이션 | semantic packet verifier, 오류 유형별 regeneration controller, OWLv2/VQA 보강 — 판정·로그까지 완료, 실제 sampler 개입은 미구현(아래 "할루시네이션 완화" 참고) |
 | 3. 평가 체계 신뢰도 | loop-internal/held-out 지표 분리, `PTC`/`SFR`/`SDI`, Presence Calibration — 구조·기존 실측 완료. GT/VLM 기반 Temporal SRS Calibration·DISTS/downstream·최종 paired held-out 검증은 미완(아래 "평가 체계" 참고) |
 | 4. SAVER signed temporal state | 전체 tensor prototype·packet·학습 골격 **`IMPLEMENTED_CPU_TESTED`**, 모델 **`UNTRAINED`**; G2 Pilot runner는 완료됐지만 Oracle 효과 gate `NOT_PASSED`, formal 학습·성능 근거 없음 |
@@ -224,7 +223,7 @@ historical artifact이므로 재작성하지 않았다.
 
 ### 영상 확장
 
-- **핵심 파이프라인 완료, LGVSC 재현선 준비 완료(실행은 사용자), 학습형 개선선은 미착수.**
+- **핵심 파이프라인 완료, LGVSC 정렬형 단일 영상 GPU 복원 완료, formal 비교와 학습형 개선선은 미착수.**
 
 | 구성 요소 | 상태 |
 |---|---|
@@ -235,9 +234,12 @@ historical artifact이므로 재작성하지 않았다.
 | 3-way 분기(`reuse`/`recompute`/`generate`) | 완료 — start-only + bidirectional(mock 보간) 구조 검증 완료 |
 | Rx-legal segment 생성 계약 | 완료 (`SegmentGenerationRequest`/`SegmentGenerationResult`/`generate_segment()`) — 설계는 [architecture/tx_rx_contract.md](../architecture/tx_rx_contract.md) §5.2 |
 | 외부 worker 실제 생성 모델(Wan/SVD) | **실제 GPU 검증 완료** — Wan start-only + bidirectional(체크포인트 자동 선택), SVD start-only. 상세: [experiments/2026-07_lgvsc_1b_worker_validation.md](../experiments/2026-07_lgvsc_1b_worker_validation.md) |
-| LGVSC 재현선 4-모드(`SKIM+SFA`/`SKEM+DSA` 대응) | 재현 준비 완료(config+batch driver), keyframe 선택은 4모드 공통(SKIM/SKEM 구분 아직 없음). 상세: [experiments/2026-07_lgvsc_1c_reproduction.md](../experiments/2026-07_lgvsc_1c_reproduction.md) |
-| PSSS/SKEM variable-length keyframe selector | 코드/CPU 스모크 완료, 실제 MLLM 가중치 실행은 사용자 몫. 상세: [experiments/2026-07_lgvsc_psss_skem.md](../experiments/2026-07_lgvsc_psss_skem.md) |
-| 학습형 bidirectional adapter / selector / critic (ETRI 개선선) | **미착수** — [roadmap.md](./roadmap.md) §1 |
+| 초기 LGVSC 4-모드 재현선 | config+batch driver 준비 완료이나 공통 scene-change selector를 써 실제 SKIM/SKEM 비교가 아니며, `wan_skem_dsa`는 호환성을 위한 `legacy_bidirectional_approx`로 분류. 역사 기록: [experiments/2026-07_lgvsc_1c_reproduction.md](../experiments/2026-07_lgvsc_1c_reproduction.md) |
+| PSSS/SKEM variable-length keyframe selector | paired-image `InternVlPairPsssBackend`와 frame-pair selector 배선·fail-closed parser 구현. RTX 4080에서 InternVL2-8B real pair score 81개·사전 선택 약 8분 46초를 확인했으나 이 영상의 threshold 발동 keyframe은 0개라 selector 품질 이득은 미입증 |
+| terminal keyframe + explicit temporal-shape DSA | `force_terminal_keyframe`의 N segment/N+1 keyframe 계약, 양방향 마지막 segment, 길이별 Wan frame/VAE latent 계획·metadata 구현. real FLF2V에서 terminal 4-frame span의 5-frame 붕괴를 확인하고 HQ profile을 13-frame floor로 안정화 |
+| temporal side-info → Wan conditioning | 추가/삭제 객체·관계, scene change, motion magnitude를 실제 positive/negative prompt로 전달. 학습형 spatial/token adapter가 아닌 결정론적 prompt bridge |
+| 논문 지향 `skem_dsa_psss` 프로파일 | 위 네 경로를 함께 활성화하고 missing terminal end를 fail-closed 처리. 구현 기록: [experiments/2026-09-09_lgvsc_reconstruction_alignment_implementation.md](../experiments/2026-09-09_lgvsc_reconstruction_alignment_implementation.md); RTX 4080 단일 영상 100-frame HQ 개발 결과: [experiments/2026-09-10_lgvsc_alignment_hq_full_reconstruction.md](../experiments/2026-09-10_lgvsc_alignment_hq_full_reconstruction.md). matched-rate·다중 영상 근거는 없음 |
+| 학습형 bidirectional/side-info adapter와 selector/critic (ETRI 개선선) | **미착수** — [roadmap.md](./roadmap.md) §1 |
 
 ### 할루시네이션 완화
 

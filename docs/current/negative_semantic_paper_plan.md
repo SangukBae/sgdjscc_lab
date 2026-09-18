@@ -119,8 +119,10 @@ ablation/시연 opt-in으로만 유지한다. 근거는
 
 ### 1.3 현재 구현의 필수 보완점
 
-- Wan worker는 generic motion/delta `side_infos`를 계속 무시한다. 다만 schema가 검증된
-  `saver_receiver_condition_v1`은 positive/negative prompt로 소비하도록 opt-in 연결됐다.
+- Wan worker는 generic motion/delta `side_infos`의 객체 추가/삭제·관계·scene-change·
+  motion magnitude를 deterministic positive/negative prompt로 소비한다. schema가 검증된
+  `saver_receiver_condition_v1`도 별도 compiler를 거쳐 같은 호출에 결합된다. 둘 다
+  prompt bridge이며 학습형 spatial/token conditioning 근거는 아니다.
 - GOP 사이 track별 versioned ledger와 VREM prototype은 구현됐지만 real-Wan·학습
   성능은 검증되지 않았다.
 - `verifier_controller`의 candidate action은 sampler에 실제 개입하지 않는다.
@@ -325,7 +327,7 @@ append-only RSM이 No-RSM 대비 identity/temporal consistency를 높이지 못�
 
 - **RSM-lite**
   - RSM snapshot/delta를 deterministic prompt 또는 token sequence로 컴파일
-  - Wan `side_infos`를 실제 prompt/token conditioning에 연결
+  - Wan `side_infos`의 generic temporal 정보와 versioned RSM을 실제 prompt conditioning에 연결
   - 논문 표현: `receiver-side semantic ledger conditioning`
 - **RSM-adapter**
   - entity/assertion token encoder
@@ -913,7 +915,7 @@ feasibility를 보는 탐색 근거로 기록한다. 이를 G1 통과나 confirm
 
 - persistent RSM ledger와 state transition 구현
 - RSM snapshot을 deterministic prompt/token으로 컴파일
-- Wan side-info→conditioning 실제 연결
+- Wan generic temporal side-info와 RSM state→prompt conditioning 실제 연결
 - No-RSM, append-only RSM, revocable RSM 3조건 manifest·paired evaluator 구현
 - exit, occlusion, reappearance event state를 분리하고 snapshot 전환 GOP boundary 구현
 

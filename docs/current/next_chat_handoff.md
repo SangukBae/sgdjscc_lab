@@ -1,13 +1,48 @@
 ---
 status: active
-updated: 2026-09-09
+updated: 2026-09-10
 owner: ETRI SGD-JSCC 연구팀
-source_commit: fd2426a
+source_commit: 1708035 plus working-tree LGVSC alignment changes
 ---
 
 > [← 문서 색인](../README.md)
 
 # 다음 채팅용 연구개발 인계 요약
+
+## 2026-09-10 LGVSC 정렬형 100-frame 고품질 복원
+
+- RTX 4080 16 GB에서 real InternVL2-8B→SGD-JSCC→terminal keyframe/DSA/
+  side-info→Wan FLF2V 전체 경로로 `01_person_walk.mp4` 100프레임을 512×256,
+  50-step, BF16 조건에서 복원했다.
+- keyframe은 `[0, 12, 24, 36, 48, 60, 72, 84, 96, 99]`다. InternVL pair score는
+  81개를 실제 계산했지만 threshold 발동은 0개여서, 이 영상의 위치는 max-length와
+  terminal 규칙이 정했다.
+- 마지막 4-frame span을 내부 5프레임으로 생성했을 때 frame 97·98에 심한 latent
+  붕괴가 발생했다. 내부 최소 길이를 13프레임으로 올린 대조에서 두 프레임 PSNR이
+  10.97/14.03→25.72/24.18 dB로 개선되어 HQ profile의 안정성 하한을 13으로 고정했다.
+- 최종 v3 generated-only 90장 평균은 PSNR 22.6156, SSIM 0.7622, LPIPS 0.2731,
+  CLIP image-image 0.9063이다. H.264 100/100프레임 decode를 통과했다.
+- v3는 전체 v2 실행에 검증된 terminal-segment repair를 적용한 개발 산출물이다.
+  단일 영상·단일 seed이며 matched-rate·ablation·논문 비교 근거가 아니다.
+- 설정 안정화와 단일 실행 frame-quality 경로 보정 후 전체 회귀는 **1749 passed**,
+  기존 nested-tensor warning 4건이다.
+- 상세: [고품질 전체 복원 기록](../experiments/2026-09-10_lgvsc_alignment_hq_full_reconstruction.md)
+
+## 2026-09-09 LGVSC 영상복원 정합 개선
+
+- 논문 지향 `skem_dsa_psss` 프로파일에 네 실행 경로를 연결했다: paired-image
+  InternVL PSSS/SKEM, `K_(N+1)=F` terminal keyframe, segment별 Wan VAE temporal
+  shape를 명시하는 DSA, semantic-delta/motion→Wan positive/negative prompt bridge.
+- terminal keyframe은 별도 한 프레임 GOP가 아니라 마지막 segment의 endpoint이며,
+  bidirectional missing end는 `error`로 fail-closed 처리한다.
+- InternVL 선택을 SGD-JSCC model loading보다 먼저 실행하고, 확률 evidence를 동결한
+  뒤 MLLM을 해제해 대형 모델의 불필요한 GPU 동시 상주를 피한다.
+- 역사적 `wan_skem_dsa`는 실제 PSSS/explicit DSA가 아니므로
+  `legacy_bidirectional_approx` family로 분리했다.
+- 당시 검증은 targeted **273 passed**, 전체 **1743 passed**였다. 이후 실제
+  InternVL/Wan 단일 영상 GPU 복원과 직접 화질 측정은 완료됐지만, 동일 backbone·동일
+  총 전송량의 SKIM/current 비교와 terminal/side-info/DSA 개별 ablation은 남아 있다.
+- 상세: [구현 기록](../experiments/2026-09-09_lgvsc_reconstruction_alignment_implementation.md)
 
 ## 2026-09-09 SV0/G2 Oracle ABSENT 최종 결과
 
