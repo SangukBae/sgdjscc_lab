@@ -11,7 +11,7 @@ supersedes:
 # 전송 실험 정상화 (digital blind-SNR NaN 수정 + 재현성 + 양자화/selector 효과 분리)
 
 - 연결 문서
-  - 전송 스윕 드라이버: [scripts/run_transmission_reduction_eval.py](../../scripts/run_transmission_reduction_eval.py)
+  - 전송 스윕 드라이버: [scripts/run_transmission_reduction_eval.py](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/scripts/run_transmission_reduction_eval.py)
   - 과거 실험 기록(불변): [experiments/2026-08-18_transmission_reduction.md](../experiments/2026-08-18_transmission_reduction.md)
   - run manifest 절차(정식 의존성): [results_registry.md](./results_registry.md)
   - Tx/Rx 계약: [../architecture/tx_rx_contract.md](../architecture/tx_rx_contract.md)

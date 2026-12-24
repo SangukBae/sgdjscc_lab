@@ -118,7 +118,7 @@ pixel 지표만 비교했으므로 semantic fidelity·할루시네이션·시간
   `packet_tx_rx_issue` 표기를 중립적 `transport_delta_detected`로 표시한다. 새 실행은
   auxiliary 전용 MAE tolerance `1e-3`도 적용한다.
 - 핵심 원본 50개와 보정 리포트를
-  [results/float32_digital_normalization_full_20260827/](../../results/float32_digital_normalization_full_20260827/README.md)에
+  [results/float32_digital_normalization_full_20260827/](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/float32_digital_normalization_full_20260827/README.md)에
   고정하고 registry·SHA-256 검증을 완료했다.
 
 ## 결론

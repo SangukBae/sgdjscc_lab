@@ -9,7 +9,7 @@ gate: G0_NOT_PASSED
 
 > [← 문서 색인](../README.md) ·
 > [논문 연구 계획](../current/negative_semantic_paper_plan.md) ·
-> [동결 config](../../configs/experiments/negative_semantics/g0_protocol.yaml)
+> [동결 config](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/configs/experiments/negative_semantics/g0_protocol.yaml)
 
 > Historical artifact: 이 문서는 v1.0 감사 시점을 보존한다. 현재 상태는
 > [v1.1 acquisition amendment](./2026-09-02_negative_semantics_g0_acquisition_amendment_v1_1.md)를 따른다.
@@ -59,9 +59,9 @@ wire byte에는 positive·negative·protection·feedback·retransmission·header
 | Held-out Test | 0 | 차단 — 최종 주장 불가 |
 
 ETRI 10개 영상의 processed MP4와 GT JSON 각각에 SHA-256을 기록했다. 구체적인 목록과
-해시는 [dataset split manifest](../../data/negative_semantics/g0/dataset_split_manifest.json),
+해시는 [dataset split manifest](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/dataset_split_manifest.json),
 manifest 자체의 detached hash는
-[dataset_split_manifest.sha256](../../data/negative_semantics/g0/dataset_split_manifest.sha256)에
+[dataset_split_manifest.sha256](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/dataset_split_manifest.sha256)에
 있다. ETRI 영상은 최종 test에 다시 배치할 수 없다.
 
 ### 기존 이벤트 증거
@@ -87,7 +87,7 @@ GT가 전 프레임에서 car present이므로 EXIT로 등록하지 않았다.
 ## ontology·상태·이벤트 계약
 
 - ontology: 12개 core concept과 alias를
-  [ontology manifest](../../data/negative_semantics/g0/ontology_manifest.json)에 고정했다.
+  [ontology manifest](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/ontology_manifest.json)에 고정했다.
 - state: `present`, `confirmed_absent`, `unknown`만 허용한다.
 - `confirmed_absent`: 사람이 ontology scope와 시간 구간을 확인한 absent opportunity에서만
   부여한다. detector miss, 미주석 category, 애매한 crop은 전부 `unknown`이다.
@@ -96,7 +96,7 @@ GT가 전 프레임에서 car present이므로 EXIT로 등록하지 않았다.
   transition은 한 cluster다.
 - boundary tolerance: ±1 frame이다.
 
-기계 검증 형식은 [event JSON Schema](../../data/negative_semantics/g0/event_schema.schema.json)에
+기계 검증 형식은 [event JSON Schema](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/event_schema.schema.json)에
 있다. ontology/category mapping 변경은 version bump와 사전 amendment가 필요하다.
 
 ## endpoint 정의와 margin
@@ -152,7 +152,7 @@ primary 근거로 사용할 수 없다.
 
 ## 재현과 감사
 
-실행 환경은 [Conda environment](../../environments/sgdjscc-py39-cu118.yml)에 고정했다.
+실행 환경은 [Conda environment](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/environments/sgdjscc-py39-cu118.yml)에 고정했다.
 저장소 루트에서 다음을 실행한다.
 
 ```bash

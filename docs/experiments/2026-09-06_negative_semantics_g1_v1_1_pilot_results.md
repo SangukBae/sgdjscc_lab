@@ -15,7 +15,7 @@ amended_by: 2026-09-06_negative_semantics_g1_v1_2_amendment.md
 
 이 문서는 `outputs/negative_semantics_g1_pilot_rtx4080_v1_1`에서 완료된 정식
 G1 실행을 **원본은 수정하지 않고** 감사·보존한 기록이다. 보존 사본과
-checksum은 [results/negative_semantics_g1_pilot_rtx4080_v1_1/](../../results/negative_semantics_g1_pilot_rtx4080_v1_1/)에
+checksum은 [results/negative_semantics_g1_pilot_rtx4080_v1_1/](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1)에
 있다. 이 run의 metric 정의(declared-seed, raw H_add)를 다시 계산한
 [v1.2 amendment](./2026-09-06_negative_semantics_g1_v1_2_amendment.md)는 이
 문서의 결과를 대체하지 않고 병기한다.
@@ -108,7 +108,7 @@ G1 통과 후 별도 단계).
 ## 4. 다음 단계
 
 - G1 v1.2 amendment: [문서](./2026-09-06_negative_semantics_g1_v1_2_amendment.md),
-  [보존 결과](../../results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2/README.md)
 - G1 통과 후, G2 전 `fixed_int6 + both-omit` bridge validation:
   [준비 기록](./2026-09-06_negative_semantics_int6_bridge_preparation.md)
   (GPU 실행은 사용자가 별도로 수행)

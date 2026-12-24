@@ -11,10 +11,10 @@ supersedes:
 # 재현성 결과 저장소 (`results/`)
 
 - 연결 문서
-  - 저장소 색인: [../../results/README.md](../../results/README.md)
+  - 저장소 색인: [../../results/README.md](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/README.md)
   - checkpoint/`paper_mode` 재현: [reproducibility.md](./reproducibility.md)
   - 평가 실행 절차: [evaluation.md](./evaluation.md)
-  - manifest 유틸리티: [src/sgdjscc_lab/utils/run_manifest.py](../../src/sgdjscc_lab/utils/run_manifest.py)
+  - manifest 유틸리티: [src/sgdjscc_lab/utils/run_manifest.py](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/src/sgdjscc_lab/utils/run_manifest.py)
 
 ## 배경
 

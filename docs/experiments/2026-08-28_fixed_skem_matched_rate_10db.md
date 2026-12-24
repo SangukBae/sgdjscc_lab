@@ -36,7 +36,7 @@ fail-closed로 확인했다.
 - 자동 check 14개 전부 PASS
 - 실행 시간: 2026-08-28 10:16:36~12:24:47 KST(약 2시간 8분)
 - 원격→로컬: 21,194개 파일, 1,926,849,641 bytes, 전 파일 SHA-256 일치
-- 보존 결과: [results/fixed_skem_matched_rate_10db_20260828](../../results/fixed_skem_matched_rate_10db_20260828/README.md)
+- 보존 결과: [results/fixed_skem_matched_rate_10db_20260828](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/fixed_skem_matched_rate_10db_20260828/README.md)
 
 ## exact-rate 결과
 

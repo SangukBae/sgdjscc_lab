@@ -19,7 +19,7 @@ heldout_opened: false
 정량화한다. `scripts/derive_negative_semantics_g1_v1_2.py`가 동결된 v1.1의
 `evaluator/detection_rows.jsonl`과 `evaluator/source/*.json`만 읽어 새 요약을
 쓰고, v1.1의 어떤 파일도 수정하지 않는다. 결과는
-[results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2/](../../results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2/)에
+[results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2/](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2)에
 보존했다.
 
 ## 발생 사실
@@ -181,7 +181,7 @@ detector score 일치가 픽셀 동일성의 증명은 아니라는 지적에 �
   `NOT_PASSED`)를 그대로 재확인했다. 이 하드닝을 반영한 재실행은
   frozen `results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2`를
   덮어쓰지 않고 별도 버전
-  [`results/…_derived_v1_2b`](../../results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2b/README.md)로
+  [`results/…_derived_v1_2b`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2b/README.md)로
   보존했다.
 - 회귀: `tests/test_derive_negative_semantics_g1_v1_2.py` 13개(합성
   fixture로 protocol/dataset/ground-truth hash 불일치, evidence 불일치,
@@ -192,7 +192,7 @@ detector score 일치가 픽셀 동일성의 증명은 아니라는 지적에 �
 
 ## v1_2b의 provenance 한계 (2026-09-06 code review에서 확인)
 
-[`results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2b`](../../results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2b/)는
+[`results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2b`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2b)는
 checksum이 고정된 frozen 결과이지만, **그 결과를 만든 derivation 코드
 자체가 당시 git commit에 포함되지 않은 code-dirty 상태에서 생성됐다.**
 `manifest.json`은 `git.dirty: true`만 기록했을 뿐, 정확히 무엇이

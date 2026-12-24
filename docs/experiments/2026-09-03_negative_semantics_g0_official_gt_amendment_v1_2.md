@@ -74,8 +74,8 @@ opportunity는 해당 timestep에 같은 concept으로 매핑된 official instan
 candidate pool은 ENTER 75, EXIT 85, OCCLUDE 33, REAPPEAR 33개였고, 서로 다른 영상 수는
 각 26, 26, 24, 24개였다. `(event_type, partition, annotation_id, boundary)` 정렬과
 결정론적 bipartite matching으로 각 type 10개를 선택했다. 결과는
-[OVIS event JSONL](../../data/negative_semantics/g0/ovis_official_gt_event_annotations.jsonl),
-mapping은 [ovis_category_mapping.json](../../data/negative_semantics/g0/ovis_category_mapping.json)에
+[OVIS event JSONL](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/ovis_official_gt_event_annotations.jsonl),
+mapping은 [ovis_category_mapping.json](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/ovis_category_mapping.json)에
 고정했다.
 
 ## v1.2 split

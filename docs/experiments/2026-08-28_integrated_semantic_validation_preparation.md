@@ -83,5 +83,5 @@ bash scripts/run_integrated_semantic_validation_10db.sh \
 잠정 후보는 `few10 + candidate_both_omit`이며, hallucination CI 경고 때문에 최종
 운영점은 별도 held-out까지 보류한다. 상세 수치와 판정은
 [2026-08-29 결과 문서](./2026-08-29_integrated_semantic_validation_10db.md)와
-[보존 결과](../../results/integrated_semantic_validation_10db_20260829/README.md)를
+[보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/integrated_semantic_validation_10db_20260829/README.md)를
 기준으로 한다.

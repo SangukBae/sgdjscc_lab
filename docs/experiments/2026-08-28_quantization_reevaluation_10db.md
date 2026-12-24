@@ -14,7 +14,7 @@ supersedes:
 ## 범위와 실행
 
 - 원본: `outputs/transmission_normalization_parallel_20260827_225722/`
-- 보존: [`results/quantization_reevaluation_10db_20260828/`](../../results/quantization_reevaluation_10db_20260828/README.md)
+- 보존: [`results/quantization_reevaluation_10db_20260828/`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/quantization_reevaluation_10db_20260828/README.md)
 - 데이터: ETRI 10영상 × 100프레임
 - 설정: `fixed_awgn`, `fixed_float32`, `fixed_int16`, `fixed_int8`,
   `fixed_int6`, `fixed_int4`

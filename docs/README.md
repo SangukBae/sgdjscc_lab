@@ -71,8 +71,8 @@
 | [protocols/float32_digital_diagnostics.md](./protocols/float32_digital_diagnostics.md) | float32 digital 복원 품질 진단 harness(경로 비교·stage 계측·ablation) — 10dB full 300프레임 검증 완료 |
 
 - 데이터 문서
-  - 전체 데이터: [data/README.md](../data/README.md)
-  - ETRI 10영상: [etri_video_eval/README.md](../data/etri_video_eval/README.md)
+  - 전체 데이터: [data/README.md](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/README.md)
+  - ETRI 10영상: [etri_video_eval/README.md](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/etri_video_eval/README.md)
 
 ## 4. 완료된 실험 (`experiments/`)
 

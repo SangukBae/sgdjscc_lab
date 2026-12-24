@@ -22,7 +22,7 @@ supersedes:
 ## 무엇을 비교하는가
 
 동일 (영상, 프레임, seed)에서 세 가지 실제 production Tx/Rx 경로를 비교한다
-(구현: [`src/sgdjscc_lab/diagnostics/float32_digital_paths.py`](../../src/sgdjscc_lab/diagnostics/float32_digital_paths.py)):
+(구현: [`src/sgdjscc_lab/diagnostics/float32_digital_paths.py`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/src/sgdjscc_lab/diagnostics/float32_digital_paths.py)):
 
 | 경로 | 의미 | 사용하는 실제 production 코드 |
 |---|---|---|
@@ -312,7 +312,7 @@ wire round-trip은 300/300 bit-exact였다. 따라서 품질 저하 원인은 fl
 60dB decoder-step 정책이었으며 10dB 정책으로 해소됐다. instrumented baseline 20/20과
 stage 6 metric-only 300/300을 `no_issue_detected`로 분리 집계하고, auxiliary 중립 label·tolerance를
 반영했다. 핵심 artifact 50개·원본/보정 report·checksum도
-[`results/` registry](../../results/float32_digital_normalization_full_20260827/README.md)에 고정했다.
+[`results/` registry](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/float32_digital_normalization_full_20260827/README.md)에 고정했다.
 남은 작업은 10dB 양자화 operating point 재평가다.
 
 ## 관련 문서
@@ -322,5 +322,5 @@ stage 6 metric-only 300/300을 `no_issue_detected`로 분리 집계하고, auxil
 - [docs/experiments/2026-08-28_float32_digital_step_normalization_full.md](../experiments/2026-08-28_float32_digital_step_normalization_full.md) — 10dB step 정상화 3-GPU full 실측
 - [docs/protocols/transmission_normalization.md](./transmission_normalization.md) — 전송 정상화 실행 절차(이 harness가 재사용하는 run manifest/seed/resume 패턴의 출처)
 - [docs/architecture/tx_rx_contract.md](../architecture/tx_rx_contract.md) — Tx/Rx 계약
-- [results/float32_digital_normalization_full_20260827/](../../results/float32_digital_normalization_full_20260827/README.md) — full 핵심 결과와 checksum 보존본
+- [results/float32_digital_normalization_full_20260827/](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/float32_digital_normalization_full_20260827/README.md) — full 핵심 결과와 checksum 보존본
 - [docs/current/roadmap.md](../current/roadmap.md) §1 — 다음 10dB 양자화 재평가

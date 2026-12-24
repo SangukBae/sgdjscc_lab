@@ -6,7 +6,7 @@ run_id: edge_uncertainty_ablation_10db_20260828_051915
 source_commit: 1d33fa312d0f6c540a319e791102f98b5f0118b7
 ---
 
-> [← 문서 색인](../README.md) · [보존 결과](../../results/edge_uncertainty_ablation_10db_20260828/README.md)
+> [← 문서 색인](../README.md) · [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/edge_uncertainty_ablation_10db_20260828/README.md)
 
 # fixed_int4 edge·uncertainty 전송 절감 ablation
 
@@ -96,6 +96,6 @@ edge는 VAE를 거쳐 ControlNet latent로 실제 연결된다. 하지만 `edge_
 3. 통과 후보를 VAE-direct/few-step/full diffusion 통합 평가에 넣어 rate, pixel
    quality, SRS, hallucination, temporal consistency, end-to-end latency를 비교한다.
 
-핵심 원시 결과와 독립 검산은 [보존 결과](../../results/edge_uncertainty_ablation_10db_20260828/README.md)의
+핵심 원시 결과와 독립 검산은 [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/edge_uncertainty_ablation_10db_20260828/README.md)의
 `guide_ablation_effect.csv`, `guide_component_bytes.csv`,
 `guide_ablation_validation.json`, `validation_report.json`을 기준으로 한다.

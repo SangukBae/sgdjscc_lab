@@ -95,7 +95,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
   미접근. `scripts/audit_negative_semantics_g1.py --require-runner-complete`는
   exit 0, `--require-scientific-gate`는 exit 5다.
   `g1_summary.json.gate_status: PASSED`는 declared-seed 정의에만 해당한다.
-  보존: [results/negative_semantics_g1_pilot_rtx4080_v1_1](../../results/negative_semantics_g1_pilot_rtx4080_v1_1/),
+  보존: [results/negative_semantics_g1_pilot_rtx4080_v1_1](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1),
   해석: [실험 문서](../experiments/2026-09-06_negative_semantics_g1_v1_1_pilot_results.md).
 - **v1.2 amendment로 세 가지 한계를 GPU 재실행 없이 정량화했다**
   (`scripts/derive_negative_semantics_g1_v1_2.py`, 기존
@@ -113,7 +113,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
   3. ghost survival uncensored 표본은 effective-seed 기준 policy당 4개뿐
      (unique EXIT 이벤트 10개 중 12개 right-censored)이다.
   v1.1의 원본 파일은 전혀 수정하지 않았다. 보존:
-  [results/…_derived_v1_2](../../results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2/),
+  [results/…_derived_v1_2](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1_derived_v1_2),
   해석: [v1.2 amendment 문서](../experiments/2026-09-06_negative_semantics_g1_v1_2_amendment.md).
 - code-clean 상태에서 `outputs/…_derived_v1_2c`를 재파생했고
   `score_and_hash_dual_verified`, effective-seed `NOT_PASSED` 결론이 유지됐다.
@@ -183,8 +183,8 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
 | `docs/experiments/` | 날짜별 실행 조건·결과·해석을 고정한 실험 기록 |
 | `docs/protocols/` | 평가·재현·전송 정상화·결과 보존 절차 |
 | `docs/architecture/` | Tx/Rx 계약, 지표 정의 등 장기 설계 |
-| [`results/README.md`](../../results/README.md) | Git 추적 결과 보존 규칙 |
-| [`results/registry.csv`](../../results/registry.csv) | 보존된 모든 run의 경로·commit·핵심 결론 색인 |
+| [`results/README.md`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/README.md) | Git 추적 결과 보존 규칙 |
+| [`results/registry.csv`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/registry.csv) | 보존된 모든 run의 경로·commit·핵심 결론 색인 |
 | `results/<run>/README.md` | 해당 run의 핵심 수치와 과학적 해석 |
 | `results/<run>/manifest.json` | commit·조건·dataset·provenance |
 | `results/<run>/checksums.sha256` | 보존 artifact의 SHA-256 무결성 |
@@ -204,7 +204,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
   0.000752dB였다.
 - 결론: **float32 wire 직렬화·전송은 품질 저하 원인이 아니다.**
 - 근거: [실험 문서](../experiments/2026-08-28_float32_digital_step_normalization_full.md),
-  [보존 결과](../../results/float32_digital_normalization_full_20260827/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/float32_digital_normalization_full_20260827/README.md)
 
 ### 2. 10dB 양자화 재평가
 
@@ -217,7 +217,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
   fixed_int6 임시 결정은 후속 OVIS bridge 결과로 superseded됐고 현재 primary도
   `fixed_int4`다.
 - 근거: [실험 문서](../experiments/2026-08-28_quantization_reevaluation_10db.md),
-  [보존 결과](../../results/quantization_reevaluation_10db_20260828/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/quantization_reevaluation_10db_20260828/README.md)
 
 ### 3. fixed–SKEM exact matched-rate
 
@@ -228,7 +228,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
 - 결론: **현재 proxy SKEM은 fixed 대비 이점이 없다.** 이 실험의 int4 조건은
   historical evidence이자 현재 primary bit-depth와 일치한다.
 - 근거: [실험 문서](../experiments/2026-08-28_fixed_skem_matched_rate_10db.md),
-  [보존 결과](../../results/fixed_skem_matched_rate_10db_20260828/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/fixed_skem_matched_rate_10db_20260828/README.md)
 
 ### 4. edge·uncertainty 전송 절감
 
@@ -244,7 +244,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
 - 결론: **현재 reliable-digital 개발 조건의 guide 후보는 both-omit.** 기본 경로를
   즉시 교체하지 말고 opt-in Tx/Rx 정책으로 정리해야 한다.
 - 근거: [1차 실험](../experiments/2026-08-28_edge_uncertainty_ablation_10db.md),
-  [보존 결과](../../results/edge_uncertainty_ablation_10db_20260828/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/edge_uncertainty_ablation_10db_20260828/README.md)
 
 ### 5. 통합 semantic·hallucination·temporal 평가
 
@@ -274,7 +274,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
 - 결론: **`fixed_int4 + both-omit + few10`은 최종 모델이 아니라 개발셋 잠정
   후보**다. 보수적 비교점은 `fixed_int4 + both-omit + full50`이다.
 - 근거: [실험 문서](../experiments/2026-08-29_integrated_semantic_validation_10db.md),
-  [보존 결과](../../results/integrated_semantic_validation_10db_20260829/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/integrated_semantic_validation_10db_20260829/README.md)
 
 ### 6. negative-semantics G1 additional-object/ghost-track phenomenon
 
@@ -291,7 +291,7 @@ source_commit: 1708035 plus working-tree LGVSC alignment changes
   prevalence 기준을 만족"이라는 더 강한 주장은 아직 성립하지 않는다.**
 - 근거: [v1.1 결과·감사](../experiments/2026-09-06_negative_semantics_g1_v1_1_pilot_results.md),
   [v1.2 amendment](../experiments/2026-09-06_negative_semantics_g1_v1_2_amendment.md),
-  [보존 결과](../../results/negative_semantics_g1_pilot_rtx4080_v1_1/README.md)
+  [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/negative_semantics_g1_pilot_rtx4080_v1_1/README.md)
 
 ### 7. fixed_int4–fixed_int6 formal bridge
 

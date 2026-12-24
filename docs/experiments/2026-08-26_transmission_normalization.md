@@ -23,7 +23,7 @@ supersedes:
 - 설정: fixed/SKEM proxy × float32/16/8/6/4-bit + AWGN 참고 행
 - 실행: RTX 4090 3장 병렬
 - 결과: 110/110 pair 완료, 실패·NaN/Inf 0건
-- 산출물(보존): [`results/transmission_normalization_20260826/`](../../results/transmission_normalization_20260826/README.md)
+- 산출물(보존): [`results/transmission_normalization_20260826/`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/transmission_normalization_20260826/README.md)
   (원본 대용량 artifact: `outputs/transmission_normalization_parallel_20260826_093313/`,
   Git 미포함)
 
@@ -66,7 +66,7 @@ supersedes:
 ## 다음 작업
 
 1. ~~핵심 CSV·JSON·manifest를 `results/` registry에 고정~~ — 완료:
-   [`results/transmission_normalization_20260826/`](../../results/transmission_normalization_20260826/README.md),
+   [`results/transmission_normalization_20260826/`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/transmission_normalization_20260826/README.md),
    `results/registry.csv`에 등록
 2. float32 digital 절대 품질 저하 원인 분리 ablation
 3. 실제 transmitting frame/byte 기준 fixed–SKEM matched-rate 재실행

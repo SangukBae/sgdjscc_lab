@@ -27,7 +27,7 @@ Pilot 이벤트를 검수하고, 불일치를 제3자가 조정하는 절차다.
 
 프로젝트 소유자가 ETRI 내부 자산, YouTube-VOS 2019, DAVIS 2017을 이 연구의 내부
 비상업 용도로 사용하도록 승인했다. 기록은
-[data_use_approval.json](../../data/negative_semantics/g0/data_use_approval.json)에 있다.
+[data_use_approval.json](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/data_use_approval.json)에 있다.
 이 승인은 원본 미디어 재배포 허가나 제3자 권리 부여로 확대 해석하지 않는다. 외부 원본과
 검수 MP4는 계속 Git에서 제외한다.
 
@@ -39,7 +39,7 @@ Pilot 이벤트를 검수하고, 불일치를 제3자가 조정하는 절차다.
 
 YouTube-VOS는 공식 dataset terms와 공식 Google Drive 배포 폴더, DAVIS는 공식 2017
 download와 challenge rules를 사용했다. 출처 URL·Google Drive file ID·archive hash는
-[split manifest](../../data/negative_semantics/g0/dataset_split_manifest.json)에 고정했다.
+[split manifest](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/dataset_split_manifest.json)에 고정했다.
 
 ## 동결 split
 
@@ -54,7 +54,7 @@ download와 challenge rules를 사용했다. 출처 URL·Google Drive file ID·a
 총 4,018개 assigned video의 JPEG/annotation directory를 각각 tree hash로 기록했다. tree
 hash는 파일을 상대경로 순으로 정렬한 뒤 `relative_path NUL file_sha256 LF` record를
 SHA-256으로 집계한다. Pilot·Validation 사이 native video 중복은 없으며 DAVIS source는
-모든 이전 split과 분리됐다. [heldout seal](../../data/negative_semantics/g0/heldout_seal.json)은
+모든 이전 split과 분리됐다. [heldout seal](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/heldout_seal.json)은
 method·threshold·budget·validation operating point 동결 전 개봉을 금지한다.
 
 ## Pilot 후보와 사람 검수 패키지
@@ -66,8 +66,8 @@ video ID 사전순 첫 33개를 선택했다. 영상 하나당 한 independence 
 - 후보: 33개 — ENTER 17, EXIT 16
 - 상태: 전부 `human_verified=false`
 - 검수 영상: `data/external/youtube_vos_2019/pilot_review/*.mp4` 33개, 36MB
-- 후보 파일: [youtube_vos_pilot_event_candidates.jsonl](../../data/negative_semantics/g0/youtube_vos_pilot_event_candidates.jsonl)
-- 입력 양식: [pilot_review/](../../data/negative_semantics/g0/pilot_review/)
+- 후보 파일: [youtube_vos_pilot_event_candidates.jsonl](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/youtube_vos_pilot_event_candidates.jsonl)
+- 입력 양식: [pilot_review/](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/data/negative_semantics/g0/pilot_review)
 
 시간역전은 자연 발생 EXIT를 주장하기 위한 표본이 아니라 G0에서 EXIT state transition과
 ghost-survival 측정 계약을 검사하는 통제 변환이다. 최종 논문 결과에서는 자연 EXIT와

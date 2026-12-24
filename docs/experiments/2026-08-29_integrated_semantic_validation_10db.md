@@ -12,7 +12,7 @@
 
 원격과 로컬의 27,548개 파일, 2,563,294,610 bytes 및 파일별 SHA-256이 모두
 일치했다. 핵심 결과는
-[`results/integrated_semantic_validation_10db_20260829/`](../../results/integrated_semantic_validation_10db_20260829/README.md)에
+[`results/integrated_semantic_validation_10db_20260829/`](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/integrated_semantic_validation_10db_20260829/README.md)에
 고정했다.
 
 ## 개발셋 잠정 운영점
@@ -74,5 +74,5 @@ both-omit opt-in Tx/Rx 계약, verifier의 실제 sampler 배선, 동적 전송 
 
 상세한 실행 계약은
 [준비 문서](./2026-08-28_integrated_semantic_validation_preparation.md), 원시 수치와
-checksum은 [보존 결과](../../results/integrated_semantic_validation_10db_20260829/README.md)를
+checksum은 [보존 결과](https://github.com/SangukBae/sgdjscc_lab/tree/3ef041f14bff2e3d7d0a686f6bf29c61964fe034/results/integrated_semantic_validation_10db_20260829/README.md)를
 기준으로 한다.
